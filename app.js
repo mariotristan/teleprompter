@@ -1,0 +1,275 @@
+"use strict";
+
+const STORAGE_KEY = "on-cue-v1";
+const $ = (id) => document.getElementById(id);
+const example = `Hello everyone,
+
+Thank you for being here today. It's great to have a moment to connect, reflect, and look ahead together.
+
+Let's start with what matters most: the people and ideas that bring us here.
+
+Take a breath, find your pace, and make these words your own.`;
+const newScript = (title = "Untitled script", body = "") => ({ id: crypto.randomUUID(), title, body });
+let state;
+let storageAvailable = true;
+try {
+  const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  if (stored && Array.isArray(stored.scripts) && stored.scripts.length && stored.scripts.every(s => typeof s.id === "string" && typeof s.title === "string" && typeof s.body === "string")) {
+    state = stored;
+  }
+} catch (error) {
+  storageAvailable = false;
+  console.error("Could not read saved scripts:", error);
+}
+if (!state) {
+  const first = newScript("Welcome, everyone", example);
+  state = { scripts: [first], currentId: first.id, speed: 40, fontSize: 48, mirror: false };
+}
+if (!state.scripts.some(s => s.id === state.currentId)) state.currentId = state.scripts[0].id;
+state.speed = Number.isFinite(Number(state.speed)) ? Math.min(150, Math.max(10, Number(state.speed))) : 40;
+state.fontSize = Number.isFinite(Number(state.fontSize)) ? Math.min(96, Math.max(24, Number(state.fontSize))) : 48;
+state.mirror = Boolean(state.mirror);
+let presentation = null;
+let noticeTimer;
+
+function notify(message) {
+  $("notice").textContent = message;
+  $("notice").classList.add("visible");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => $("notice").classList.remove("visible"), 6000);
+}
+function save() {
+  if (!storageAvailable) {
+    $("save-status").textContent = "Not saved — storage unavailable";
+    return;
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    $("save-status").innerHTML = "<i></i> Saved locally";
+  } catch (error) {
+    console.error("Could not save scripts:", error);
+    $("save-status").textContent = "Not saved — storage unavailable";
+    notify("Couldn't save locally. Your changes are only in memory; check browser storage or available space.");
+  }
+}
+function current() { return state.scripts.find(s => s.id === state.currentId); }
+function renderList() {
+  const list = $("script-list");
+  list.replaceChildren();
+  for (const script of state.scripts) {
+    const button = document.createElement("button");
+    button.className = `script-item${script.id === state.currentId ? " active" : ""}`;
+    button.setAttribute("aria-current", script.id === state.currentId ? "true" : "false");
+    const icon = document.createElement("span");
+    icon.className = "file-icon";
+    icon.textContent = "▤";
+    const name = document.createElement("span");
+    name.className = "script-name";
+    name.textContent = script.title.trim() || "Untitled script";
+    const arrow = document.createElement("span");
+    arrow.className = "script-arrow";
+    arrow.textContent = script.id === state.currentId ? "→" : "";
+    button.append(icon, name, arrow);
+    button.addEventListener("click", () => { state.currentId = script.id; save(); render(); });
+    list.append(button);
+  }
+}
+function renderContent() {
+  const script = current();
+  const words = script.body.trim() ? script.body.trim().split(/\s+/).length : 0;
+  $("word-count").textContent = `${words} ${words === 1 ? "word" : "words"}`;
+  $("read-time").textContent = `~${words ? Math.max(1, Math.ceil(words / 130)) : 0} min read`;
+  $("preview-text").textContent = script.body || "Your words will appear here, ready for the moment.";
+  $("preview-text").classList.toggle("mirrored", state.mirror);
+  $("speed").value = state.speed;
+  $("speed-value").textContent = `${state.speed} px / sec`;
+  $("font-size").value = state.fontSize;
+  $("font-value").textContent = `${state.fontSize} px`;
+  $("mirror").checked = state.mirror;
+}
+function render() {
+  $("script-title").value = current().title;
+  $("script-body").value = current().body;
+  renderList();
+  renderContent();
+}
+function addScript(title, body) {
+  const script = newScript(title, body);
+  state.scripts.unshift(script);
+  state.currentId = script.id;
+  save();
+  render();
+}
+$("new-script").addEventListener("click", () => { addScript("Untitled script", ""); $("script-title").focus(); $("script-title").select(); });
+$("delete-script").addEventListener("click", () => {
+  if (!confirm(`Delete "${current().title.trim() || "Untitled script"}"? This cannot be undone.`)) return;
+  state.scripts = state.scripts.filter(s => s.id !== state.currentId);
+  if (!state.scripts.length) state.scripts.push(newScript());
+  state.currentId = state.scripts[0].id;
+  save(); render();
+});
+$("script-title").addEventListener("input", (event) => { current().title = event.target.value; save(); renderList(); });
+$("script-body").addEventListener("input", (event) => { current().body = event.target.value; save(); renderContent(); });
+$("speed").addEventListener("input", (event) => { state.speed = Number(event.target.value); save(); renderContent(); });
+$("font-size").addEventListener("input", (event) => { state.fontSize = Number(event.target.value); save(); renderContent(); });
+$("mirror").addEventListener("change", (event) => { state.mirror = event.target.checked; save(); renderContent(); });
+
+$("import-pdf").addEventListener("click", () => $("pdf-file").click());
+$("pdf-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const button = $("import-pdf");
+  button.disabled = true;
+  button.textContent = "Reading PDF…";
+  let pdf;
+  try {
+    const pdfjs = await import("./vendor/pdf.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.mjs", location.href).href;
+    pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      pages.push(content.items.map(item => (item.str || "") + (item.hasEOL ? "\n" : " ")).join("").trim());
+      page.cleanup();
+    }
+    const text = pages.join("\n\n").trim();
+    if (!text) {
+      notify("No extractable text found. This may be a scanned or image-only PDF; OCR is not supported.");
+      return;
+    }
+    addScript(file.name.replace(/\.pdf$/i, "") || "Imported PDF", text);
+    notify("PDF imported as a new editable script.");
+  } catch (error) {
+    console.error("PDF import failed:", error);
+    notify(error.name === "PasswordException" ? "This PDF is password-protected. Unlock it before importing." : "Couldn't read this PDF. Check that the file is a valid, readable PDF.");
+  } finally {
+    if (pdf) await pdf.destroy();
+    event.target.value = "";
+    button.disabled = false;
+    button.textContent = "↑  Import PDF";
+  }
+});
+
+function openPresenter() {
+  if (presentation) return;
+  createPresenter(window, false);
+}
+function createPresenter(targetWindow, isPip, previousPosition = 0) {
+  const doc = targetWindow.document;
+  if (isPip) {
+    doc.title = "On Cue — Always on top";
+    doc.body.className = "pip-body";
+    const style = doc.createElement("link");
+    style.rel = "stylesheet";
+    style.href = new URL("styles.css", location.href).href;
+    doc.head.append(style);
+  }
+  const root = doc.createElement("section");
+  root.className = "presenter";
+  root.setAttribute("aria-label", "Teleprompter presentation");
+  root.innerHTML = `<div class="presenter-header"><span class="presenter-chip">${isPip ? "ALWAYS ON TOP" : "PRESENTING"}</span><span class="presenter-title"></span><button class="pip-button" type="button">Always on top ↗</button><button class="close-button" type="button">Close ✕</button></div><div class="presenter-scroll" tabindex="0" aria-label="Scroll script"><div class="presenter-copy"></div></div><div class="presenter-footer"><div class="presenter-controls"><button class="presenter-play" type="button">▶ Play</button><button class="restart-button" type="button">↺ Restart</button><label>Speed <input class="presenter-speed" type="range" min="10" max="150" step="5"></label><label>Size <input class="presenter-size" type="range" min="24" max="96" step="2"></label><button class="mirror-button" type="button"></button></div><span class="presenter-help">SPACE play / pause · ↑↓ speed · R restart · ESC close</span><span class="presenter-message" role="status"></span></div>`;
+  (isPip ? doc.body : $("presenter-host")).append(root);
+  const scroll = root.querySelector(".presenter-scroll");
+  const copy = root.querySelector(".presenter-copy");
+  const play = root.querySelector(".presenter-play");
+  const speed = root.querySelector(".presenter-speed");
+  const size = root.querySelector(".presenter-size");
+  const mirror = root.querySelector(".mirror-button");
+  const pip = root.querySelector(".pip-button");
+  const message = root.querySelector(".presenter-message");
+  root.querySelector(".presenter-title").textContent = current().title.trim() || "Untitled script";
+  copy.textContent = current().body || "Your script is empty. Close the presenter to add your words.";
+  let playing = false;
+  let lastTime = null;
+  let frame = 0;
+  let position = previousPosition;
+  let closed = false;
+  function sync() {
+    copy.style.fontSize = `${state.fontSize}px`;
+    copy.classList.toggle("mirrored", state.mirror);
+    speed.value = state.speed;
+    size.value = state.fontSize;
+    mirror.textContent = state.mirror ? "Mirror on" : "Mirror off";
+    mirror.setAttribute("aria-pressed", String(state.mirror));
+    play.textContent = playing ? "Ⅱ Pause" : "▶ Play";
+  }
+  function tick(time) {
+    if (!playing || closed) return;
+    if (lastTime !== null) {
+      position += Math.min(time - lastTime, 100) * state.speed / 1000;
+      scroll.scrollTop = position;
+      if (position >= scroll.scrollHeight - scroll.clientHeight) { playing = false; sync(); return; }
+    }
+    lastTime = time;
+    frame = targetWindow.requestAnimationFrame(tick);
+  }
+  function toggle() {
+    playing = !playing;
+    if (playing && scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1) { scroll.scrollTop = 0; position = 0; }
+    lastTime = null;
+    if (playing) frame = targetWindow.requestAnimationFrame(tick);
+    else targetWindow.cancelAnimationFrame(frame);
+    sync();
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    playing = false;
+    targetWindow.cancelAnimationFrame(frame);
+    doc.removeEventListener("keydown", onKey);
+    root.remove();
+    presentation = null;
+    if (isPip && !targetWindow.closed) targetWindow.close();
+    renderContent();
+  }
+  function onKey(event) {
+    if (event.target instanceof targetWindow.HTMLInputElement) return;
+    if (event.code === "Space") { event.preventDefault(); toggle(); }
+    else if (event.key === "Escape") { event.preventDefault(); close(); }
+    else if (event.key.toLowerCase() === "r") { event.preventDefault(); scroll.scrollTop = 0; position = 0; }
+    else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault(); state.speed = Math.max(10, Math.min(150, state.speed + (event.key === "ArrowUp" ? 5 : -5))); save(); sync();
+    }
+  }
+  root.querySelector(".close-button").addEventListener("click", close);
+  play.addEventListener("click", toggle);
+  root.querySelector(".restart-button").addEventListener("click", () => { scroll.scrollTop = 0; position = 0; });
+  scroll.addEventListener("scroll", () => {
+    if (Math.abs(scroll.scrollTop - position) > 1) position = scroll.scrollTop;
+  });
+  speed.addEventListener("input", () => { state.speed = Number(speed.value); save(); sync(); });
+  size.addEventListener("input", () => { state.fontSize = Number(size.value); save(); sync(); });
+  mirror.addEventListener("click", () => { state.mirror = !state.mirror; save(); sync(); });
+  if (isPip) {
+    pip.remove();
+    targetWindow.addEventListener("pagehide", close, { once: true });
+  } else {
+    if (!("documentPictureInPicture" in window)) {
+      pip.textContent = "Always on top unavailable";
+      pip.addEventListener("click", () => { message.textContent = "Always on top requires Document Picture-in-Picture in a supported Chrome or Edge browser."; });
+    } else {
+      pip.addEventListener("click", async () => {
+        try {
+          const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 650, height: 480 });
+          const oldPosition = scroll.scrollTop;
+          close();
+          createPresenter(pipWindow, true, oldPosition);
+        } catch (error) {
+          console.error("Could not open always-on-top window:", error);
+          message.textContent = "Could not open the always-on-top window. Check your browser settings and try again.";
+        }
+      });
+    }
+  }
+  doc.addEventListener("keydown", onKey);
+  presentation = { close };
+  sync();
+  scroll.scrollTop = position;
+  scroll.focus();
+}
+$("present").addEventListener("click", openPresenter);
+$("present-top").addEventListener("click", openPresenter);
+render();
+save();
+if (!storageAvailable) notify("Couldn't access saved scripts. Changes will not be saved in this browser session.");

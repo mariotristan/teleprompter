@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11131a">
+  <title>On Cue — Your words, in the moment</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="On Cue home"><span class="brand-mark">◒</span><span>on cue<span class="brand-dot">.</span></span></a>
+      <div class="sidebar-heading"><span>YOUR WORKSPACE</span><span class="private-badge"><span></span> PRIVATE</span></div>
+      <div class="library-heading"><div><h2>Scripts</h2><p>Your words, ready when you are.</p></div><button id="new-script" class="icon-button add-button" title="New script" aria-label="New script">＋</button></div>
+      <button id="import-pdf" class="import-button">↑ &nbsp; Import PDF</button><input id="pdf-file" type="file" accept=".pdf,application/pdf" hidden>
+      <div id="script-list" class="script-list" aria-label="Saved scripts"></div>
+      <div class="sidebar-bottom"><span class="privacy-icon">◇</span><div><strong>Just for you</strong><p>Scripts stay on this device.</p></div></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar"><div class="breadcrumb">WORKSPACE <span>/</span> <strong>EDITOR</strong></div><div class="topbar-right"><span id="save-status" class="save-status"><i></i> Saved locally</span><button id="present-top" class="button button-primary">Present <span>↗</span></button></div></header>
+      <div class="workspace">
+        <div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR TELEPROMPTER</div><h1>Find your flow<span>.</span></h1><p>Show up prepared, sound like yourself.</p></div><div class="heading-meta">MADE FOR THE MOMENT <span>✳</span></div></div>
+        <div class="workspace-grid">
+          <section class="editor-card">
+            <div class="card-top"><div><div class="section-label"><span class="section-number">01</span> YOUR SCRIPT</div><h2>The words are yours.</h2><p>Write, refine, and make it sound like you.</p></div><button id="delete-script" class="text-button delete-button" title="Delete script">Delete</button></div>
+            <label class="sr-only" for="script-title">Script title</label><input id="script-title" class="title-input" maxlength="120" placeholder="Untitled script">
+            <label class="sr-only" for="script-body">Script text</label><textarea id="script-body" placeholder="Start writing your script here…"></textarea>
+            <div class="editor-footer"><div><span id="word-count">0 words</span><span class="footer-divider">·</span><span id="read-time">~0 min read</span></div><span>A LITTLE PREPARATION GOES A LONG WAY</span></div>
+          </section>
+          <div class="right-column">
+            <section class="settings-card">
+              <div class="section-label"><span class="section-number">02</span> MAKE IT YOURS</div>
+              <h2>Set the pace.</h2><p>Make it comfortable before you go live.</p>
+              <div class="setting"><div class="setting-label"><label for="speed">Scroll speed</label><output id="speed-value"></output></div><input id="speed" type="range" min="10" max="150" step="5"><div class="range-ends"><span>Easy does it</span><span>Pick it up</span></div></div>
+              <div class="setting"><div class="setting-label"><label for="font-size">Text size</label><output id="font-value"></output></div><input id="font-size" type="range" min="24" max="96" step="2"><div class="range-ends"><span>Aa</span><span class="big-aa">Aa</span></div></div>
+              <div class="toggle-row"><div><strong>Mirror text</strong><p>For a physical teleprompter</p></div><label class="switch"><input id="mirror" type="checkbox"><span></span><span class="sr-only">Mirror text</span></label></div>
+            </section>
+            <section class="preview-card"><div class="preview-top"><div class="section-label"><span class="section-number">03</span> THE VIEW</div><span class="live-pill"><i></i> PREVIEW</span></div><div class="preview-window"><div class="preview-rule"></div><div id="preview-text"></div><div class="preview-fade"></div></div><div class="preview-bottom"><span>LOOKING GOOD?</span><button id="present" class="button button-primary">Start presenting <span>↗</span></button></div></section>
+          </div>
+        </div>
+        <div class="workspace-foot"><span>ON CUE <span class="brand-dot">✳</span> MADE FOR HUMAN MOMENTS</span><span>TAKE A BREATH. YOU'VE GOT THIS.</span></div>
+      </div>
+    </main>
+  </div>
+  <div id="presenter-host"></div>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
