@@ -26,7 +26,15 @@ class Element {
       for (const name of match[1].split(" ")) this.elements[`.${name}`] = new Element();
     }
   }
-  querySelector(selector) { return this.elements[selector]; }
+  querySelector(selector) {
+    if (this.elements && this.elements[selector]) return this.elements[selector];
+    for (const child of [...Object.values(this.elements || {}), ...this.children]) {
+      if (child.querySelector) {
+        const found = child.querySelector(selector);
+        if (found) return found;
+      }
+    }
+  }
   querySelectorAll() { return []; }
   getBoundingClientRect() { return { top: 0 }; }
   setAttribute(name, value) { this.attributes[name] = value; }
@@ -35,7 +43,7 @@ class Element {
   removeEventListener(type) { delete this.listeners[type]; }
   dispatch(type, event = {}) { return this.listeners[type]({ preventDefault() {}, ...event }); }
   append(child) { this.children.push(child); }
-  insertBefore() {}
+  insertBefore(child) { this.children.push(child); }
   replaceChildren() {}
   remove() { this.removed = true; }
   focus() {}
@@ -53,6 +61,7 @@ function makeWindow() {
     removeEventListener() {}
   };
   const intervals = new Map();
+  const frames = new Map();
   const listeners = {};
   let nextId = 0;
   return {
@@ -60,8 +69,9 @@ function makeWindow() {
     setInterval(callback) { const id = ++nextId; intervals.set(id, callback); return id; },
     clearInterval(id) { intervals.delete(id); },
     tick() { for (const callback of intervals.values()) callback(); },
-    requestAnimationFrame() { return 1; },
-    cancelAnimationFrame() {},
+    requestAnimationFrame(callback) { const id = ++nextId; frames.set(id, callback); return id; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    frame(time) { const pending = [...frames.values()]; frames.clear(); for (const callback of pending) callback(time); },
     addEventListener(type, listener) { listeners[type] = listener; },
     removeEventListener(type) { delete listeners[type]; },
     dispatch(type) { if (listeners[type]) listeners[type](); },
@@ -157,6 +167,8 @@ test("running countdown and paused elapsed timer transfer to picture-in-picture 
   const timer = new PresenterTimer(() => now);
   h.context.createPresenter(h.main, false, 0, timer);
   const original = h.host.children[0];
+  original.querySelector(".timer-independent").checked = true;
+  original.querySelector(".timer-independent").dispatch("change");
   const width = original.querySelector(".presenter-width");
   width.value = "400";
   width.dispatch("input");
@@ -190,6 +202,8 @@ test("running countdown and paused elapsed timer transfer to picture-in-picture 
   const elapsed = new PresenterTimer(() => now);
   paused.context.createPresenter(paused.main, false, 0, elapsed);
   const first = paused.host.children[0];
+  first.querySelector(".timer-independent").checked = true;
+  first.querySelector(".timer-independent").dispatch("change");
   first.querySelector(".timer-toggle").dispatch("click");
   now += 3000;
   first.querySelector(".timer-toggle").dispatch("click");
@@ -207,11 +221,95 @@ test("unsupported picture-in-picture shows an explanation and leaves the timer r
   const h = harness(false);
   h.context.createPresenter(h.main, false, 0, new PresenterTimer(() => now));
   const root = h.host.children[0];
-  root.querySelector(".timer-toggle").dispatch("click");
+  root.querySelector(".presenter-play").dispatch("click");
   root.querySelector(".pip-button").dispatch("click");
   now = 3000;
   h.main.tick();
   assert.match(root.querySelector(".presenter-message").textContent, /requires Document Picture-in-Picture/);
   assert.equal(root.querySelector(".timer-display").textContent, "00:00:03");
   assert.equal(root.querySelector(".timer-toggle").textContent, "Pause timer");
+});
+
+test("linked timer follows playback, mode changes, reset and end of script", () => {
+  let now = 0;
+  const h = harness(false);
+  const timer = new PresenterTimer(() => now);
+  h.context.createPresenter(h.main, false, 0, timer);
+  const root = h.host.children[0];
+  const play = root.querySelector(".presenter-play");
+  const mode = root.querySelector(".timer-independent");
+  const toggle = root.querySelector(".timer-toggle");
+  assert.equal(toggle.hidden, true);
+  play.dispatch("click");
+  now = 2000;
+  assert.equal(timer.read().elapsed, 2000);
+  play.dispatch("click");
+  now = 6000;
+  assert.equal(timer.read().elapsed, 2000);
+  mode.checked = true;
+  mode.dispatch("change");
+  assert.equal(toggle.hidden, false);
+  toggle.dispatch("click");
+  now = 7000;
+  play.dispatch("click");
+  assert.equal(timer.read().elapsed, 3000);
+  mode.checked = false;
+  mode.dispatch("change");
+  assert.equal(timer.read().running, true);
+  now = 8000;
+  root.querySelector(".timer-reset").dispatch("click");
+  assert.equal(timer.read().running, true);
+  now = 9000;
+  assert.equal(timer.read().elapsed, 1000);
+  root.querySelector(".presenter-scroll").scrollHeight = 300;
+  h.main.frame(0);
+  h.main.frame(16);
+  assert.equal(timer.read().running, false);
+  assert.equal(play.textContent, "▶ Play");
+});
+
+test("linked countdown changes and reset follow playback without stopping scrolling at expiry", () => {
+  let now = 0;
+  const h = harness(false);
+  const timer = new PresenterTimer(() => now);
+  h.context.createPresenter(h.main, false, 0, timer);
+  const root = h.host.children[0];
+  root.querySelector(".presenter-play").dispatch("click");
+  root.querySelector(".timer-seconds").value = "2";
+  root.querySelector(".timer-form").dispatch("submit");
+  assert.equal(timer.read().running, true);
+  now = 3000;
+  h.main.tick();
+  assert.equal(root.querySelector(".timer-expired").textContent, "Time is up");
+  assert.equal(root.querySelector(".presenter-play").textContent, "Ⅱ Pause");
+  root.querySelector(".timer-reset").dispatch("click");
+  assert.equal(timer.read().running, true);
+  assert.equal(root.querySelector(".timer-display").textContent, "00:00:02");
+  root.querySelector(".presenter-play").dispatch("click");
+  root.querySelector(".timer-elapsed").dispatch("click");
+  assert.equal(timer.read().running, false);
+  assert.equal(timer.read().duration, null);
+});
+
+test("linked playback and timer remain synchronized through picture-in-picture", async () => {
+  let now = 0;
+  const h = harness(true);
+  const timer = new PresenterTimer(() => now);
+  h.context.createPresenter(h.main, false, 0, timer);
+  const root = h.host.children[0];
+  root.querySelector(".presenter-play").dispatch("click");
+  now = 2000;
+  const opening = root.querySelector(".pip-button").dispatch("click");
+  now = 5000;
+  h.resolvePip();
+  await opening;
+  const pip = h.pip.document.body.children[0];
+  assert.equal(pip.querySelector(".presenter-play").textContent, "Ⅱ Pause");
+  assert.equal(pip.querySelector(".timer-display").textContent, "00:00:05");
+  assert.equal(pip.querySelector(".timer-toggle").hidden, true);
+  pip.querySelector(".presenter-play").dispatch("click");
+  now = 9000;
+  h.pip.tick();
+  assert.equal(pip.querySelector(".timer-display").textContent, "00:00:05");
+  assert.equal(timer.read().running, false);
 });
