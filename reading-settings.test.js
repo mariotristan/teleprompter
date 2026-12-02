@@ -33,3 +33,14 @@ test("valid saved reading settings survive initialization", () => {
   assert.equal(state.readingWidth, 400);
   assert.equal(state.contrast, "high");
 });
+
+test("clicker bindings restore valid keys and repair reserved or duplicate keys", () => {
+  const valid = load({ previousCueKey: "PageUp", nextCueKey: "PageDown" });
+  assert.equal(valid.previousCueKey, "PageUp");
+  assert.equal(valid.nextCueKey, "PageDown");
+  const invalid = load({ previousCueKey: "Space", nextCueKey: "ArrowLeft" });
+  assert.equal(invalid.previousCueKey, "ArrowLeft");
+  assert.equal(invalid.nextCueKey, "ArrowRight");
+  const duplicate = load({ previousCueKey: "ArrowRight", nextCueKey: "ArrowRight" });
+  assert.equal(duplicate.nextCueKey, "ArrowLeft");
+});
