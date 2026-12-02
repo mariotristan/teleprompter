@@ -29,6 +29,7 @@ class Element {
   querySelector(selector) {
     if (this.elements && this.elements[selector]) return this.elements[selector];
     for (const child of [...Object.values(this.elements || {}), ...this.children]) {
+      if (typeof child.className === "string" && child.className.split(" ").includes(selector.slice(1))) return child;
       if (child.querySelector) {
         const found = child.querySelector(selector);
         if (found) return found;
@@ -52,13 +53,15 @@ class Element {
 function makeWindow() {
   const body = new Element();
   const head = new Element();
+  const documentListeners = {};
   const document = {
-    body, head,
+    body, head, visibilityState: "visible",
     createElement: () => new Element(),
     createDocumentFragment: () => new Element(),
     createTextNode: text => ({ textContent: text }),
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener(type, listener) { documentListeners[type] = listener; },
+    removeEventListener(type) { delete documentListeners[type]; },
+    dispatch(type, event = {}) { if (documentListeners[type]) return documentListeners[type](event); }
   };
   const intervals = new Map();
   const frames = new Map();
@@ -86,15 +89,16 @@ function harness(supportsPip) {
   let resolvePip;
   if (supportsPip) main.documentPictureInPicture = { requestWindow: () => new Promise(resolve => { resolvePip = resolve; }) };
   const source = fs.readFileSync(require.resolve("./app.js"), "utf8");
-  const code = source.slice(source.indexOf("function openPresenter()"), source.indexOf('$("present").addEventListener'));
+  const code = source.slice(source.indexOf("function scriptLines("), source.indexOf('$("present").addEventListener'));
+  const clickerValidation = source.slice(source.indexOf("const reservedClickerCodes"), source.indexOf("state.previousCueKey ="));
   const context = vm.createContext({
     window: main, PresenterTimer, URL, location: { href: "http://localhost/" },
     $: () => host, presentation: null, current: () => ({ title: "Test", body: "Script" }),
-    state: { speed: 40, fontSize: 48, mirror: false, wordGuide: false, readingWidth: 1000, contrast: "standard" },
+    state: { speed: 40, fontSize: 48, mirror: false, wordGuide: false, readingWidth: 1000, contrast: "standard", previousCueKey: "ArrowLeft", nextCueKey: "ArrowRight" },
     renderContent() {}, save() {}, console
   });
 
-  vm.runInContext(code, context);
+  vm.runInContext(clickerValidation + code, context);
   return { main, pip, host, context, resolvePip: () => resolvePip(pip) };
 }
 
@@ -339,4 +343,166 @@ test("linked playback and timer remain synchronized through picture-in-picture",
   h.pip.tick();
   assert.equal(pip.querySelector(".timer-display").textContent, "00:00:05");
   assert.equal(timer.read().running, false);
+});
+
+test("ATX cues preserve script content and show clean heading text", () => {
+  const h = harness(false);
+  const text = "Before\r\n# First ###\r\nBody\n  ## Second\n#not a heading\n####### Too many\n# \nEnd";
+  const lines = h.context.scriptLines(text);
+  assert.equal(lines.map(line => line.text).join(""), "Before\r\nFirst\r\nBody\n  Second\n#not a heading\n####### Too many\n# \nEnd");
+  assert.deepEqual(Array.from(lines.filter(line => line.cue), line => line.text.trim()), ["First", "Second"]);
+  assert.equal(text.includes("# First ###"), true);
+});
+
+test("cue buttons and configured keyboard keys navigate and keep the guide aligned", () => {
+  const h = harness(false);
+  h.context.current = () => ({ title: "Test", body: "Intro\n# First\ntext\n## Second\nend" });
+  h.context.state.wordGuide = true;
+  const originalCreate = h.main.document.createElement;
+  let scroll;
+  const words = [];
+  h.main.document.createElement = tag => {
+    const element = originalCreate(tag);
+    if (tag === "section") {
+      const setMarkup = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML").set;
+      Object.defineProperty(element, "innerHTML", {
+        set(value) {
+          setMarkup.call(this, value);
+          scroll = this.querySelector(".presenter-scroll");
+          this.querySelector(".presenter-copy").querySelectorAll = () => words;
+        }
+      });
+    } else if (tag === "span") {
+      Object.defineProperty(element, "className", { set(value) {
+        if (value === "guide-word") {
+          const index = words.length;
+          element.getBoundingClientRect = () => ({ top: 100 + index * 100 - scroll.scrollTop });
+          words.push(element);
+        }
+      } });
+    }
+    return element;
+  };
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  const key = (code, keyName = code, target = { closest: () => null }) => {
+    let prevented = false;
+    h.main.document.dispatch("keydown", { code, key: keyName, target, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  root.querySelector(".cue-next").dispatch("click");
+  assert.equal(scroll.scrollTop, 95);
+  assert.match(root.querySelector(".cue-status").textContent, /Cue 1 of 2: First/);
+  assert.equal(key("ArrowRight"), true);
+  assert.equal(scroll.scrollTop, 295);
+  assert.match(root.querySelector(".cue-status").textContent, /Cue 2 of 2: Second/);
+  key("ArrowRight");
+  assert.equal(scroll.scrollTop, 295);
+  key("ArrowLeft");
+  assert.equal(scroll.scrollTop, 95);
+  root.querySelector(".bind-next").dispatch("click");
+  key("Space", " ");
+  assert.match(root.querySelector(".binding-message").textContent, /reserved/);
+  key("ArrowLeft");
+  assert.match(root.querySelector(".binding-message").textContent, /different/);
+  key("PageDown");
+  assert.equal(h.context.state.nextCueKey, "PageDown");
+  assert.equal(key("PageDown", "PageDown", { closest: () => ({}) }), false);
+  assert.equal(scroll.scrollTop, 95);
+  key("PageDown");
+  assert.equal(scroll.scrollTop, 295);
+  key("KeyR", "r");
+  assert.equal(scroll.scrollTop, 0);
+});
+
+test("scripts without cues disable navigation without affecting playback", () => {
+  const h = harness(false);
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  assert.equal(root.querySelector(".cue-next").disabled, true);
+  assert.equal(root.querySelector(".cue-previous").disabled, true);
+  assert.equal(root.querySelector(".cue-status").textContent, "No section cues");
+  root.querySelector(".presenter-play").dispatch("click");
+  assert.equal(root.querySelector(".presenter-play").textContent, "Ⅱ Pause");
+});
+
+test("wake lock follows playback, visibility, end and close", async () => {
+  const h = harness(false);
+  const locks = [];
+  h.main.navigator = { wakeLock: { request: async type => {
+    assert.equal(type, "screen");
+    const lock = { releases: 0, addEventListener() {}, async release() { this.releases++; } };
+    locks.push(lock);
+    return lock;
+  } } };
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  const play = root.querySelector(".presenter-play");
+  play.dispatch("click");
+  await new Promise(setImmediate);
+  assert.equal(locks.length, 1);
+  h.main.document.visibilityState = "hidden";
+  h.main.document.dispatch("visibilitychange");
+  assert.equal(locks[0].releases, 1);
+  h.main.document.visibilityState = "visible";
+  h.main.document.dispatch("visibilitychange");
+  await new Promise(setImmediate);
+  assert.equal(locks.length, 2);
+  play.dispatch("click");
+  assert.equal(locks[1].releases, 1);
+  play.dispatch("click");
+  await new Promise(setImmediate);
+  root.querySelector(".presenter-scroll").scrollHeight = 300;
+  h.main.frame(0);
+  h.main.frame(16);
+  assert.equal(locks[2].releases, 1);
+  root.querySelector(".presenter-scroll").scrollHeight = 1000;
+  play.dispatch("click");
+  await new Promise(setImmediate);
+  root.querySelector(".close-button").dispatch("click");
+  assert.equal(locks[3].releases, 1);
+});
+
+test("late or denied wake lock requests never interrupt playback or leak a lock", async () => {
+  const h = harness(false);
+  const errors = [];
+  h.context.console = { error: (...args) => errors.push(args) };
+  let resolve;
+  h.main.navigator = { wakeLock: { request: () => new Promise(done => { resolve = done; }) } };
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  root.querySelector(".presenter-play").dispatch("click");
+  root.querySelector(".presenter-play").dispatch("click");
+  const lock = { releases: 0, addEventListener() {}, async release() { this.releases++; } };
+  resolve(lock);
+  await new Promise(setImmediate);
+  assert.equal(lock.releases, 1);
+  h.main.navigator.wakeLock.request = async () => { throw new Error("denied"); };
+  root.querySelector(".presenter-play").dispatch("click");
+  await new Promise(setImmediate);
+  assert.match(root.querySelector(".wake-status").textContent, /Could not keep/);
+  assert.equal(errors.length, 1);
+  assert.equal(root.querySelector(".presenter-play").textContent, "Ⅱ Pause");
+});
+
+test("pending wake lock is replaced after a pause and resume", async () => {
+  const h = harness(false);
+  const pending = [];
+  h.main.navigator = { wakeLock: { request: () => new Promise(resolve => pending.push(resolve)) } };
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  const play = root.querySelector(".presenter-play");
+  play.dispatch("click");
+  play.dispatch("click");
+  play.dispatch("click");
+  const stale = { releases: 0, addEventListener() {}, async release() { this.releases++; } };
+  pending[0](stale);
+  await new Promise(setImmediate);
+  assert.equal(stale.releases, 1);
+  assert.equal(pending.length, 2);
+  const current = { releases: 0, addEventListener() {}, async release() { this.releases++; } };
+  pending[1](current);
+  await new Promise(setImmediate);
+  root.querySelector(".close-button").dispatch("click");
+  assert.equal(current.releases, 1);
 });

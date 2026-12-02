@@ -32,6 +32,12 @@ state.mirror = Boolean(state.mirror);
 state.wordGuide = Boolean(state.wordGuide);
 state.readingWidth = typeof state.readingWidth === "number" && Number.isFinite(state.readingWidth) && state.readingWidth >= 400 && state.readingWidth <= 1400 && state.readingWidth % 50 === 0 ? state.readingWidth : 1000;
 state.contrast = state.contrast === "high" ? "high" : "standard";
+const reservedClickerCodes = new Set(["Space", "ArrowUp", "ArrowDown", "KeyR", "Escape", "Tab", "Enter", "NumpadEnter"]);
+function validClickerCode(code) {
+  return typeof code === "string" && /^(?:ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Backspace|Delete|Insert|Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-2]))$/.test(code) && !reservedClickerCodes.has(code);
+}
+state.previousCueKey = validClickerCode(state.previousCueKey) ? state.previousCueKey : "ArrowLeft";
+state.nextCueKey = validClickerCode(state.nextCueKey) && state.nextCueKey !== state.previousCueKey ? state.nextCueKey : (state.previousCueKey === "ArrowRight" ? "ArrowLeft" : "ArrowRight");
 let presentation = null;
 let noticeTimer;
 
@@ -85,7 +91,7 @@ function renderContent() {
   const words = script.body.trim() ? script.body.trim().split(/\s+/).length : 0;
   $("word-count").textContent = `${words} ${words === 1 ? "word" : "words"}`;
   $("read-time").textContent = `~${words ? Math.max(1, Math.ceil(words / 130)) : 0} min read`;
-  $("preview-text").textContent = script.body || "Your words will appear here, ready for the moment.";
+  $("preview-text").textContent = script.body ? scriptLines(script.body).map(line => line.text).join("") : "Your words will appear here, ready for the moment.";
   $("preview-text").classList.toggle("mirrored", state.mirror);
   $("speed").value = state.speed;
   $("speed-value").textContent = `${state.speed} px / sec`;
@@ -199,6 +205,15 @@ $("script-file").addEventListener("change", async (event) => {
   }
 });
 
+function scriptLines(text) {
+  return text.split(/(\r\n|\r|\n)/).map(line => {
+    const heading = /^( {0,3})#{1,6}[ \t]+(.+?)[ \t]*$/.exec(line);
+    if (!heading) return { text: line, cue: false };
+    const title = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
+    return title ? { text: heading[1] + title, cue: true } : { text: line, cue: false };
+  });
+}
+
 function openPresenter() {
   if (presentation) return;
   createPresenter(window, false);
@@ -233,6 +248,18 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   const mirror = root.querySelector(".mirror-button");
   const guideButton = root.querySelector(".guide-button");
   const controls = root.querySelector(".presenter-controls");
+  const cueControls = doc.createElement("div");
+  cueControls.className = "cue-controls";
+  cueControls.innerHTML = '<button class="cue-previous" type="button">← Previous cue</button><button class="cue-next" type="button">Next cue →</button><span class="cue-status" role="status"></span>';
+  root.querySelector(".presenter-footer").insertBefore(cueControls, controls);
+  const clickerSettings = doc.createElement("details");
+  clickerSettings.className = "clicker-settings";
+  clickerSettings.innerHTML = '<summary>Clicker keys</summary><p>Choose a control, then press a key on your clicker or keyboard.</p><button class="bind-previous" type="button"></button> <button class="bind-next" type="button"></button><span class="binding-message" role="status"></span>';
+  controls.append(clickerSettings);
+  const wakeStatus = doc.createElement("span");
+  wakeStatus.className = "wake-status";
+  wakeStatus.setAttribute("role", "status");
+  root.querySelector(".presenter-footer").append(wakeStatus);
   const moreControls = doc.createElement("button");
   moreControls.type = "button";
   moreControls.className = "mobile-controls-toggle";
@@ -332,6 +359,8 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   let closed = false;
   let lines = [];
   let activeWord = null;
+  const cues = [];
+  let binding = null;
   let anchor = typeof previousPosition === "object" ? previousPosition.anchor : null;
   const visualViewport = !isPip ? targetWindow.visualViewport : null;
   function fitViewport() {
@@ -376,6 +405,10 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     while (index < lines.length - 1 && target >= (lines[index].top + lines[index + 1].top) / 2) index++;
     const line = lines[index];
     anchor = { word: line.words[0], offset: target - line.top };
+    const currentCue = cues.reduce((found, cue, cueIndex) => cueTop(cue) <= target + 2 ? cueIndex : found, -1);
+    const cueStatus = cues.length ? (currentCue < 0 ? `Before first cue · ${cues.length} total` : `Cue ${currentCue + 1} of ${cues.length}: ${cues[currentCue].title}`) : "No section cues";
+    const status = root.querySelector(".cue-status");
+    if (status.textContent !== cueStatus) status.textContent = cueStatus;
     if (!state.wordGuide) return;
     const before = index ? (lines[index - 1].top + line.top) / 2 : line.top - 20;
     const after = index + 1 < lines.length ? (line.top + lines[index + 1].top) / 2 : line.top + 20;
@@ -392,18 +425,95 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     lines = [];
     copy.replaceChildren();
     const fragment = doc.createDocumentFragment();
-    for (const part of scriptText.split(/(\s+)/)) {
-      if (!part) continue;
-      if (/^\s+$/.test(part)) fragment.append(doc.createTextNode(part));
-      else {
-        const word = doc.createElement("span");
-        word.className = "guide-word";
-        word.textContent = part;
-        fragment.append(word);
+    for (const line of scriptLines(scriptText)) {
+      let firstWord = null;
+      for (const part of line.text.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) fragment.append(doc.createTextNode(part));
+        else {
+          const word = doc.createElement("span");
+          word.className = "guide-word";
+          word.textContent = part;
+          if (!firstWord) firstWord = word;
+          fragment.append(word);
+        }
       }
+      if (line.cue && firstWord) cues.push({ word: firstWord, title: line.text.trim() });
     }
     copy.append(fragment);
+    root.querySelector(".cue-previous").disabled = !cues.length;
+    root.querySelector(".cue-next").disabled = !cues.length;
+    if (!cues.length) root.querySelector(".cue-status").textContent = "No section cues";
     layoutWords();
+  }
+  function cueTop(cue) {
+    return cue.word.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+  }
+  function jumpCue(direction) {
+    const target = scroll.scrollTop + scroll.clientHeight * 0.35;
+    const tops = cues.map(cueTop);
+    let index;
+    if (direction > 0) index = tops.findIndex(top => top > target + 2);
+    else {
+      index = tops.length - 1;
+      while (index >= 0 && tops[index] >= target - 2) index--;
+    }
+    if (index < 0) return;
+    scroll.scrollTop = tops[index] - scroll.clientHeight * 0.35;
+    position = scroll.scrollTop;
+    updateWord();
+  }
+  const wakeDocument = window.document;
+  const wakeApi = window.navigator && window.navigator.wakeLock;
+  let wakeLock = null;
+  let wakePending = false;
+  let wakeGeneration = 0;
+  function releaseWakeLock() {
+    wakeGeneration++;
+    const lock = wakeLock;
+    wakeLock = null;
+    if (lock) lock.release().catch(error => console.error("Could not release screen wake lock:", error));
+  }
+  async function acquireWakeLock() {
+    if (!wakeApi) {
+      wakeStatus.textContent = "Screen wake lock unavailable; keep the display awake in your device settings.";
+      return;
+    }
+    if (closed || !playing || wakeDocument.visibilityState === "hidden" || wakeLock || wakePending) return;
+    wakePending = true;
+    const generation = wakeGeneration;
+    try {
+      const lock = await wakeApi.request("screen");
+      if (generation !== wakeGeneration || closed || !playing || wakeDocument.visibilityState === "hidden") {
+        await lock.release();
+      } else {
+        wakeLock = lock;
+        wakeStatus.textContent = "Display stays awake while playing.";
+        lock.addEventListener("release", () => {
+          if (wakeLock === lock) {
+            wakeLock = null;
+            if (playing && !closed) wakeStatus.textContent = "Screen wake lock released; the display may sleep.";
+          }
+        });
+      }
+    } catch (error) {
+      console.error("Could not acquire screen wake lock:", error);
+      if (!closed && playing && generation === wakeGeneration) wakeStatus.textContent = "Could not keep the display awake; check browser and device settings.";
+    } finally {
+      wakePending = false;
+      if (generation !== wakeGeneration && !closed && playing && wakeDocument.visibilityState !== "hidden") acquireWakeLock();
+    }
+  }
+  function onVisibilityChange() {
+    if (wakeDocument.visibilityState === "hidden") releaseWakeLock();
+    else if (playing) acquireWakeLock();
+  }
+  function syncWakeLock() {
+    if (playing) acquireWakeLock();
+    else {
+      releaseWakeLock();
+      wakeStatus.textContent = wakeApi ? "" : "Screen wake lock unavailable; keep the display awake in your device settings.";
+    }
   }
   function sync() {
     copy.style.fontSize = `${state.fontSize}px`;
@@ -426,7 +536,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     if (lastTime !== null) {
       position += Math.min(time - lastTime, 100) * state.speed / 1000;
       scroll.scrollTop = position;
-      if (position >= scroll.scrollHeight - scroll.clientHeight) { playing = false; syncTimerToPlayback(); sync(); return; }
+      if (position >= scroll.scrollHeight - scroll.clientHeight) { playing = false; syncWakeLock(); syncTimerToPlayback(); sync(); return; }
     }
     lastTime = time;
     frame = targetWindow.requestAnimationFrame(tick);
@@ -437,6 +547,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     lastTime = null;
     if (playing) frame = targetWindow.requestAnimationFrame(tick);
     else targetWindow.cancelAnimationFrame(frame);
+    syncWakeLock();
     syncTimerToPlayback();
     sync();
   }
@@ -444,10 +555,13 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     if (closed) return;
     closed = true;
     playing = false;
+    releaseWakeLock();
+    wakeDocument.removeEventListener("visibilitychange", onVisibilityChange);
     targetWindow.cancelAnimationFrame(frame);
     targetWindow.clearInterval(timerInterval);
     doc.removeEventListener("keydown", onKey);
     targetWindow.removeEventListener("resize", fitViewport);
+    targetWindow.removeEventListener("pagehide", close);
     if (visualViewport) {
       visualViewport.removeEventListener("resize", fitViewport);
       visualViewport.removeEventListener("scroll", fitViewport);
@@ -459,17 +573,54 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     renderContent();
   }
   function onKey(event) {
+    if (binding) {
+      event.preventDefault();
+      if (event.code === "Escape") {
+        binding = null;
+        clickerSettings.querySelector(".binding-message").textContent = "Key assignment cancelled.";
+      } else if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !validClickerCode(event.code) || event.key.toLowerCase() === "r") {
+        clickerSettings.querySelector(".binding-message").textContent = "Choose an unmodified key that is not reserved for presenter controls.";
+      } else if (event.code === state[binding === "previousCueKey" ? "nextCueKey" : "previousCueKey"]) {
+        clickerSettings.querySelector(".binding-message").textContent = "Choose a different key for each cue control.";
+      } else {
+        state[binding] = event.code;
+        binding = null;
+        save();
+        renderBindings();
+        clickerSettings.querySelector(".binding-message").textContent = "Clicker key saved.";
+      }
+      return;
+    }
     if (event.key === "Escape") { event.preventDefault(); close(); return; }
-    if (event.target.closest("input, select, textarea") || (event.code === "Space" && event.target.closest("button, summary"))) return;
-    if (event.code === "Space") { event.preventDefault(); toggle(); }
-    else if (event.key.toLowerCase() === "r") { event.preventDefault(); scroll.scrollTop = 0; position = 0; }
+    if (event.target.closest("input, select, textarea, [contenteditable]:not([contenteditable='false'])") || (event.code === "Space" && event.target.closest("button, summary"))) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (event.key.toLowerCase() === "r") { event.preventDefault(); scroll.scrollTop = 0; position = 0; updateWord(); }
+    else if (event.code === state.previousCueKey || event.code === state.nextCueKey) {
+      event.preventDefault();
+      if (!event.repeat) jumpCue(event.code === state.nextCueKey ? 1 : -1);
+      return;
+    }
+    else if (event.code === "Space") { event.preventDefault(); toggle(); }
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault(); state.speed = Math.max(10, Math.min(150, state.speed + (event.key === "ArrowUp" ? 5 : -5))); save(); sync();
     }
   }
   root.querySelector(".close-button").addEventListener("click", close);
+  function renderBindings() {
+    clickerSettings.querySelector(".bind-previous").textContent = `Previous cue: ${state.previousCueKey}`;
+    clickerSettings.querySelector(".bind-next").textContent = `Next cue: ${state.nextCueKey}`;
+  }
+  for (const [selector, key] of [[".bind-previous", "previousCueKey"], [".bind-next", "nextCueKey"]]) {
+    clickerSettings.querySelector(selector).addEventListener("click", () => {
+      binding = key;
+      clickerSettings.querySelector(".binding-message").textContent = "Press a key to assign it, or Escape to cancel.";
+    });
+  }
+  clickerSettings.addEventListener("toggle", () => { if (!clickerSettings.open) binding = null; });
+  root.querySelector(".cue-previous").addEventListener("click", () => jumpCue(-1));
+  root.querySelector(".cue-next").addEventListener("click", () => jumpCue(1));
   play.addEventListener("click", toggle);
-  root.querySelector(".restart-button").addEventListener("click", () => { scroll.scrollTop = 0; position = 0; });
+  root.querySelector(".restart-button").addEventListener("click", () => { scroll.scrollTop = 0; position = 0; updateWord(); });
   scroll.addEventListener("scroll", () => {
     if (Math.abs(scroll.scrollTop - position) > 1) position = scroll.scrollTop;
     updateWord();
@@ -486,7 +637,6 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   });
   if (isPip) {
     pip.remove();
-    targetWindow.addEventListener("pagehide", close, { once: true });
   } else {
     if (!("documentPictureInPicture" in window)) {
       pip.textContent = "Always on top unavailable";
@@ -516,6 +666,8 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     }
   }
   doc.addEventListener("keydown", onKey);
+  wakeDocument.addEventListener("visibilitychange", onVisibilityChange);
+  targetWindow.addEventListener("pagehide", close, { once: true });
   targetWindow.addEventListener("resize", fitViewport);
   if (visualViewport) {
     visualViewport.addEventListener("resize", fitViewport);
@@ -524,6 +676,8 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   const resizeObserver = targetWindow.ResizeObserver ? new targetWindow.ResizeObserver(layoutWords) : null;
   if (resizeObserver) { resizeObserver.observe(scroll); resizeObserver.observe(copy); }
   presentation = { close };
+  renderBindings();
+  syncWakeLock();
   sync();
   renderWords();
   fitViewport();
