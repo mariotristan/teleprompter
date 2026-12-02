@@ -19,6 +19,8 @@ Run `npm run build` to generate the static site in `dist`. The included GitHub A
 
 Write or select a script, adjust speed and size, then choose **Start presenting**. Play or pause with Space, adjust speed with the up/down arrows, restart with R, and close with Escape. Text can be mirrored for a physical teleprompter.
 
+Use **Reading width** to adjust the maximum line width from 400 to 1400 pixels (1000 by default), and **Reading contrast** to choose the standard or high-contrast reading surface. The preview approximates the width at its smaller scale; the presenter fits the available window when it is narrower than the selected width. Both settings can also be changed while presenting, including in the always-on-top window, and are saved locally with your scripts. The presenter keeps the current reading line as stable as possible when text reflows.
+
 The optional **Word guide** highlights words near a reading line as the script scrolls. Its position is an estimate based on scrolling, not speech recognition.
 
 The presenter timer starts in elapsed mode, paused at zero. Use **Start timer**, **Pause timer**, and **Resume timer** independently of scrolling. **Reset to zero** pauses and resets elapsed time. Under **Timer settings**, enter a nonzero countdown in hours (0–9999), minutes, and seconds (each 0–59), then choose **Set countdown**; **Use elapsed** switches back. Changing modes pauses and resets the timer. In countdown mode, **Reset to duration** pauses and restores the configured duration. When time runs out, the timer stops at zero and displays **Time is up** until reset or a different mode is selected; scrolling continues unchanged and no sound plays.
@@ -28,6 +30,8 @@ Choose **Always on top** in the presenter to open a Document Picture-in-Picture 
 The timer, including its running or paused state, carries over to the always-on-top window and accounts for time spent in the background. Closing either presenter ends the timer session; reopening starts a fresh elapsed timer at zero.
 
 To check window transitions, start a countdown, wait a few seconds, then choose **Always on top**: the remaining time and running state should continue. Repeat with the timer paused and verify it stays paused; close and reopen the presenter to confirm a fresh elapsed timer. On a browser without Document Picture-in-Picture, select **Always on top unavailable** and check that its explanation appears while the timer keeps working.
+
+To check reading settings, select a narrow width and high contrast, reload, and confirm the preview and presenter retain both settings. With Word guide enabled, scroll into a long script and change width and size, resize the window, and open **Always on top**: the reading line should stay near the same words and the highlight should follow the reflow. Repeat with mirror and automatic scrolling enabled. At a 320-pixel viewport and in a small always-on-top window, use Tab and the arrow keys to reach and change the controls, and check that the reading surface and controls do not clip horizontally. For each contrast preset, inspect the rendered text, control, focus, guide, and highlight colors using the browser's accessibility contrast checker (including the preview text opacity).
 
 ## Import files
 

@@ -7,3 +7,27 @@
 .import-hint{margin:-3px 0 12px;color:#95a39a;font-size:10px}
 .script-list{min-width:0;grid-template-columns:minmax(0,1fr)}.script-item,.script-item .script-name{min-width:0}@media(max-width:650px){.script-item{flex:0 0 200px;max-width:80%}}
 .reading-guide{position:absolute;top:35%;left:0;right:0;border-top:1px solid #d3e7bd55;pointer-events:none;z-index:1}.reading-guide:before{content:"";position:absolute;left:0;top:-5px;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid #d3e7bd}.guide-word.active-word{color:#1d2521;background:#d3e7bd;border-radius:4px;box-shadow:0 0 0 3px #d3e7bd}
+.setting select{width:100%;margin-top:12px;padding:8px;color:#232323;background:#fff;border:1px solid #747b70;border-radius:5px}
+.setting-label output,.setting .range-ends,.toggle-row p{color:#52634d}
+.setting input[type=range]{accent-color:#526f48}
+.switch>span:first-of-type{border:1px solid #747b70}
+.setting input:focus-visible,.setting select:focus-visible,.switch input:focus-visible+span{outline:3px solid #914326;outline-offset:3px}
+summary:focus-visible{outline:3px solid #ec8c67;outline-offset:3px}
+#preview-text{margin:0 auto}
+.preview-window{overflow-y:auto;overflow-x:hidden}
+.preview-window:focus-visible{outline:3px solid #914326;outline-offset:3px}
+.preview-window[data-contrast="high"]{background:#000;color:#fff}
+.preview-window[data-contrast="high"] #preview-text{opacity:1}
+.preview-window[data-contrast="high"] .preview-rule{background:#fff}
+.presenter button{border-color:#899f8e}
+.presenter-controls label{display:flex;align-items:center;gap:4px}
+.presenter-controls select{max-width:100%;padding:6px;color:#f3f5ed;background:#2c3b31;border:1px solid #899f8e;border-radius:5px}
+.presenter-copy{width:100%;min-width:0}
+.reading-guide{border-top-color:#b9d1ac}
+.guide-word.active-word{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.presenter[data-contrast="high"]{background:#000;color:#fff}
+.presenter[data-contrast="high"] .presenter-scroll{scrollbar-color:#fff #000}
+.presenter[data-contrast="high"] .presenter-header,.presenter[data-contrast="high"] .presenter-footer,.presenter[data-contrast="high"] .presenter-timer{border-color:#fff}
+.presenter[data-contrast="high"] .reading-guide{border-top-color:#fff}
+.presenter[data-contrast="high"] .reading-guide:before{border-left-color:#fff}
+.presenter[data-contrast="high"] .guide-word.active-word{background:#fff;color:#000;box-shadow:0 0 0 3px #fff}
