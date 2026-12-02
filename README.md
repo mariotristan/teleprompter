@@ -21,7 +21,13 @@ Write or select a script, adjust speed and size, then choose **Start presenting*
 
 The optional **Word guide** highlights words near a reading line as the script scrolls. Its position is an estimate based on scrolling, not speech recognition.
 
+The presenter timer starts in elapsed mode, paused at zero. Use **Start timer**, **Pause timer**, and **Resume timer** independently of scrolling. **Reset to zero** pauses and resets elapsed time. Under **Timer settings**, enter a nonzero countdown in hours (0–9999), minutes, and seconds (each 0–59), then choose **Set countdown**; **Use elapsed** switches back. Changing modes pauses and resets the timer. In countdown mode, **Reset to duration** pauses and restores the configured duration. When time runs out, the timer stops at zero and displays **Time is up** until reset or a different mode is selected; scrolling continues unchanged and no sound plays.
+
 Choose **Always on top** in the presenter to open a Document Picture-in-Picture window over other apps. This requires a supported, up-to-date Chrome or Edge browser and must be opened by clicking the button. Other browsers can use the regular presenter, but it is not always on top. Availability can also depend on browser or organization settings.
+
+The timer, including its running or paused state, carries over to the always-on-top window and accounts for time spent in the background. Closing either presenter ends the timer session; reopening starts a fresh elapsed timer at zero.
+
+To check window transitions, start a countdown, wait a few seconds, then choose **Always on top**: the remaining time and running state should continue. Repeat with the timer paused and verify it stays paused; close and reopen the presenter to confirm a fresh elapsed timer. On a browser without Document Picture-in-Picture, select **Always on top unavailable** and check that its explanation appears while the timer keeps working.
 
 ## Import files
 
