@@ -35,6 +35,12 @@ To check window transitions, start playback and a countdown, wait a few seconds,
 
 To check reading settings, select a narrow width and high contrast, reload, and confirm the preview and presenter retain both settings. With Word guide enabled, scroll into a long script and change width and size, resize the window, and open **Always on top**: the reading line should stay near the same words and the highlight should follow the reflow. Repeat with mirror and automatic scrolling enabled. At a 320-pixel viewport and in a small always-on-top window, use Tab and the arrow keys to reach and change the controls, and check that the reading surface and controls do not clip horizontally. For each contrast preset, inspect the rendered text, control, focus, guide, and highlight colors using the browser's accessibility contrast checker (including the preview text opacity).
 
+## Using a phone
+
+The script library scrolls sideways on a phone. In the presenter, **Play**, **Restart**, and **More controls** stay visible; open **More controls** for speed, size, width, contrast, mirror, and word guide. Scroll the controls or timer panel if they do not fit, and drag the script itself to move through it. Always on top is optional and requires Document Picture-in-Picture, which may be unavailable in mobile browsers.
+
+For a device check, open the app in Safari on iOS and in Chrome on Android. On each, create and edit a script with a long title and an unbroken word, select another script, import a text file, and check the preview and settings in portrait and landscape. With the keyboard open, scroll to the active editor field. Start presenting, play and pause, restart, drag the script, and use every control under **More controls**. Enable the word guide, rotate while paused and while playing, and check that the highlighted line remains aligned, playback does not reset, and controls remain reachable as browser chrome appears or disappears. Check the timer settings with the keyboard open, and verify safe-area spacing on a device with a cutout. Also tab through controls with a keyboard if available.
+
 ## Import files
 
 **Import file** reads PDFs, Word `.docx` files, UTF-8 `.txt` files, and Markdown (`.md` or `.markdown`) on your device into a new editable, locally saved script. Markdown is imported as plain text, including its formatting characters. Older Word `.doc` files must first be saved as `.docx`.

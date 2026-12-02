@@ -127,6 +127,33 @@ test("width reflow and resize retain the reading line and update the word guide"
   h.main.dispatch("resize");
   assert.equal(scroll.scrollTop, 400);
   assert.deepEqual([...active], [1]);
+  root.querySelector(".guide-button").dispatch("click");
+  assert.deepEqual([...active], []);
+  root.querySelector(".guide-button").dispatch("click");
+  assert.deepEqual([...active], [1]);
+  assert.equal(scroll.scrollTop, 400);
+});
+
+test("visual viewport changes fit the presenter without resetting playback and are cleaned up", () => {
+  const h = harness(false);
+  const listeners = {};
+  const viewport = h.main.visualViewport = {
+    offsetTop: 12, offsetLeft: 3, width: 320, height: 500,
+    addEventListener(type, callback) { listeners[type] = callback; },
+    removeEventListener(type) { delete listeners[type]; }
+  };
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  root.querySelector(".presenter-play").dispatch("click");
+  assert.equal(root.style.height, "500px");
+  viewport.height = 280;
+  viewport.offsetTop = 40;
+  listeners.resize();
+  assert.equal(root.style.height, "280px");
+  assert.equal(root.style.top, "40px");
+  assert.equal(root.querySelector(".presenter-play").textContent, "Ⅱ Pause");
+  root.querySelector(".close-button").dispatch("click");
+  assert.deepEqual(Object.keys(listeners), []);
 });
 
 test("picture-in-picture restores the original reading line after styles load", () => {

@@ -232,6 +232,18 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   const contrast = root.querySelector(".presenter-contrast");
   const mirror = root.querySelector(".mirror-button");
   const guideButton = root.querySelector(".guide-button");
+  const controls = root.querySelector(".presenter-controls");
+  const moreControls = doc.createElement("button");
+  moreControls.type = "button";
+  moreControls.className = "mobile-controls-toggle";
+  moreControls.textContent = "More controls";
+  moreControls.setAttribute("aria-expanded", "false");
+  controls.insertBefore(moreControls, root.querySelector(".presenter-speed").parentElement);
+  moreControls.addEventListener("click", () => {
+    const expanded = controls.classList.toggle("mobile-expanded");
+    moreControls.setAttribute("aria-expanded", String(expanded));
+    moreControls.textContent = expanded ? "Fewer controls" : "More controls";
+  });
   const pip = root.querySelector(".pip-button");
   const message = root.querySelector(".presenter-message");
   const timerLabel = root.querySelector(".timer-label");
@@ -321,6 +333,16 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   let lines = [];
   let activeWord = null;
   let anchor = typeof previousPosition === "object" ? previousPosition.anchor : null;
+  const visualViewport = !isPip ? targetWindow.visualViewport : null;
+  function fitViewport() {
+    if (visualViewport) {
+      root.style.top = `${visualViewport.offsetTop}px`;
+      root.style.left = `${visualViewport.offsetLeft}px`;
+      root.style.width = `${visualViewport.width}px`;
+      root.style.height = `${visualViewport.height}px`;
+    }
+    layoutWords();
+  }
   function layoutWords() {
     if (Math.abs(scroll.scrollTop - position) > 1) {
       position = scroll.scrollTop;
@@ -425,7 +447,11 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     targetWindow.cancelAnimationFrame(frame);
     targetWindow.clearInterval(timerInterval);
     doc.removeEventListener("keydown", onKey);
-    targetWindow.removeEventListener("resize", layoutWords);
+    targetWindow.removeEventListener("resize", fitViewport);
+    if (visualViewport) {
+      visualViewport.removeEventListener("resize", fitViewport);
+      visualViewport.removeEventListener("scroll", fitViewport);
+    }
     if (resizeObserver) resizeObserver.disconnect();
     root.remove();
     presentation = null;
@@ -453,7 +479,11 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   width.addEventListener("input", () => { state.readingWidth = Number(width.value); save(); sync(); layoutWords(); });
   contrast.addEventListener("change", () => { state.contrast = contrast.value; save(); sync(); });
   mirror.addEventListener("click", () => { state.mirror = !state.mirror; save(); sync(); layoutWords(); });
-  guideButton.addEventListener("click", () => { state.wordGuide = !state.wordGuide; save(); sync(); renderWords(); });
+  guideButton.addEventListener("click", () => {
+    state.wordGuide = !state.wordGuide;
+    if (!state.wordGuide && activeWord) { activeWord.classList.remove("active-word"); activeWord = null; }
+    save(); sync(); layoutWords();
+  });
   if (isPip) {
     pip.remove();
     targetWindow.addEventListener("pagehide", close, { once: true });
@@ -486,12 +516,17 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     }
   }
   doc.addEventListener("keydown", onKey);
-  targetWindow.addEventListener("resize", layoutWords);
+  targetWindow.addEventListener("resize", fitViewport);
+  if (visualViewport) {
+    visualViewport.addEventListener("resize", fitViewport);
+    visualViewport.addEventListener("scroll", fitViewport);
+  }
   const resizeObserver = targetWindow.ResizeObserver ? new targetWindow.ResizeObserver(layoutWords) : null;
   if (resizeObserver) { resizeObserver.observe(scroll); resizeObserver.observe(copy); }
   presentation = { close };
   sync();
   renderWords();
+  fitViewport();
   function restorePosition() {
     if (closed) return;
     if (typeof previousPosition === "object" && previousPosition.anchorIndex >= 0) {
