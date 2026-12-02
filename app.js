@@ -42,15 +42,17 @@ function notify(message) {
 function save() {
   if (!storageAvailable) {
     $("save-status").textContent = "Not saved — storage unavailable";
-    return;
+    return false;
   }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     $("save-status").innerHTML = "<i></i> Saved locally";
+    return true;
   } catch (error) {
     console.error("Could not save scripts:", error);
     $("save-status").textContent = "Not saved — storage unavailable";
     notify("Couldn't save locally. Your changes are only in memory; check browser storage or available space.");
+    return false;
   }
 }
 function current() { return state.scripts.find(s => s.id === state.currentId); }
@@ -100,8 +102,9 @@ function addScript(title, body) {
   const script = newScript(title, body);
   state.scripts.unshift(script);
   state.currentId = script.id;
-  save();
+  const saved = save();
   render();
+  return saved;
 }
 $("new-script").addEventListener("click", () => { addScript("Untitled script", ""); $("script-title").focus(); $("script-title").select(); });
 $("delete-script").addEventListener("click", () => {
@@ -118,18 +121,22 @@ $("font-size").addEventListener("input", (event) => { state.fontSize = Number(ev
 $("mirror").addEventListener("change", (event) => { state.mirror = event.target.checked; save(); renderContent(); });
 $("word-guide").addEventListener("change", (event) => { state.wordGuide = event.target.checked; save(); renderContent(); });
 
-$("import-pdf").addEventListener("click", () => $("pdf-file").click());
-$("pdf-file").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const button = $("import-pdf");
-  button.disabled = true;
-  button.textContent = "Reading PDF…";
-  let pdf;
+$("import-file").addEventListener("click", () => $("script-file").click());
+function loadMammoth() {
+  if (window.mammoth) return Promise.resolve(window.mammoth);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = new URL("./vendor/mammoth.browser.min.js", location.href).href;
+    script.onload = () => window.mammoth ? resolve(window.mammoth) : reject(new Error("Word parser did not load"));
+    script.onerror = () => { script.remove(); reject(new Error("Word parser did not load")); };
+    document.head.append(script);
+  });
+}
+async function extractPdf(file) {
+  const pdfjs = await import("./vendor/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.mjs", location.href).href;
+  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   try {
-    const pdfjs = await import("./vendor/pdf.mjs");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.mjs", location.href).href;
-    pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     const pages = [];
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
@@ -137,21 +144,49 @@ $("pdf-file").addEventListener("change", async (event) => {
       pages.push(content.items.map(item => (item.str || "") + (item.hasEOL ? "\n" : " ")).join("").trim());
       page.cleanup();
     }
-    const text = pages.join("\n\n").trim();
-    if (!text) {
-      notify("No extractable text found. This may be a scanned or image-only PDF; OCR is not supported.");
+    return pages.join("\n\n").trim();
+  } finally {
+    await pdf.destroy();
+  }
+}
+$("script-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const button = $("import-file");
+  button.disabled = true;
+  button.textContent = "Reading file…";
+  const extension = file.name.split(".").pop().toLowerCase();
+  try {
+    let text;
+    if (extension === "pdf") {
+      text = await extractPdf(file);
+    } else if (extension === "docx") {
+      const mammoth = await loadMammoth();
+      text = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
+    } else if (["txt", "md", "markdown"].includes(extension)) {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    } else if (extension === "doc") {
+      notify("Older .doc files aren't supported. Save the document as .docx and import it again.");
+      return;
+    } else {
+      notify("Unsupported file type. Choose a PDF, DOCX, TXT, or Markdown file.");
       return;
     }
-    addScript(file.name.replace(/\.pdf$/i, "") || "Imported PDF", text);
-    notify("PDF imported as a new editable script.");
+    if (!text.trim()) {
+      notify(extension === "pdf" ? "No extractable text found. This may be a scanned or image-only PDF; OCR is not supported." : "No text found in this file. Nothing was imported.");
+      return;
+    }
+    const saved = addScript(file.name.replace(/\.[^.]+$/, "") || "Imported script", text);
+    notify(saved ? "File imported as a new editable script." : "File imported, but couldn't save locally. Your changes are only in memory.");
   } catch (error) {
-    console.error("PDF import failed:", error);
-    notify(error.name === "PasswordException" ? "This PDF is password-protected. Unlock it before importing." : "Couldn't read this PDF. Check that the file is a valid, readable PDF.");
+    console.error("File import failed:", error);
+    if (extension === "pdf") notify(error.name === "PasswordException" ? "This PDF is password-protected. Unlock it before importing." : "Couldn't read this PDF. Check that the file is a valid, readable PDF.");
+    else if (extension === "docx") notify("Couldn't read this Word document. Check that it's a valid, unlocked .docx file.");
+    else notify("Couldn't read this file. Make sure it is valid UTF-8 text.");
   } finally {
-    if (pdf) await pdf.destroy();
     event.target.value = "";
     button.disabled = false;
-    button.textContent = "↑  Import PDF";
+    button.textContent = "↑  Import file";
   }
 });
 

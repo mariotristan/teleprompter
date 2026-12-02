@@ -9,9 +9,9 @@ http.createServer((request, response) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname); }
   catch { response.writeHead(400).end("Bad request"); return; }
-  const allowed = ["/", "/index.html", "/styles.css", "/app.js", "/vendor/pdf.mjs", "/vendor/pdf.worker.mjs"];
+  const allowed = ["/", "/index.html", "/styles.css", "/app.js", "/vendor/pdf.mjs", "/vendor/pdf.worker.mjs", "/vendor/mammoth.browser.min.js"];
   if (!allowed.includes(pathname)) { response.writeHead(404).end("Not found"); return; }
-  const localPath = pathname.startsWith("/vendor/") ? pathname.replace("/vendor/", "/node_modules/pdfjs-dist/build/") : pathname;
+  const localPath = pathname === "/vendor/mammoth.browser.min.js" ? "/node_modules/mammoth/mammoth.browser.min.js" : pathname.startsWith("/vendor/") ? pathname.replace("/vendor/", "/node_modules/pdfjs-dist/build/") : pathname;
   const file = path.join(root, pathname === "/" ? "index.html" : localPath);
   fs.readFile(file, (error, data) => {
     if (error) { response.writeHead(404).end("Not found"); return; }

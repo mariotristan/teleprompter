@@ -9,4 +9,5 @@ for (const file of ["index.html", "styles.css", "app.js"]) {
 for (const file of ["pdf.mjs", "pdf.worker.mjs"]) {
   fs.copyFileSync(path.join(__dirname, "node_modules", "pdfjs-dist", "build", file), path.join(output, "vendor", file));
 }
+fs.copyFileSync(path.join(__dirname, "node_modules", "mammoth", "mammoth.browser.min.js"), path.join(output, "vendor", "mammoth.browser.min.js"));
 console.log("Built static site in dist");
