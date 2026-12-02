@@ -61,6 +61,7 @@ function renderList() {
     const button = document.createElement("button");
     button.className = `script-item${script.id === state.currentId ? " active" : ""}`;
     button.setAttribute("aria-current", script.id === state.currentId ? "true" : "false");
+    button.title = script.title.trim() || "Untitled script";
     const icon = document.createElement("span");
     icon.className = "file-icon";
     icon.textContent = "▤";
