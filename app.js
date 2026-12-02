@@ -29,6 +29,7 @@ if (!state.scripts.some(s => s.id === state.currentId)) state.currentId = state.
 state.speed = Number.isFinite(Number(state.speed)) ? Math.min(150, Math.max(10, Number(state.speed))) : 40;
 state.fontSize = Number.isFinite(Number(state.fontSize)) ? Math.min(96, Math.max(24, Number(state.fontSize))) : 48;
 state.mirror = Boolean(state.mirror);
+state.wordGuide = Boolean(state.wordGuide);
 let presentation = null;
 let noticeTimer;
 
@@ -86,6 +87,7 @@ function renderContent() {
   $("font-size").value = state.fontSize;
   $("font-value").textContent = `${state.fontSize} px`;
   $("mirror").checked = state.mirror;
+  $("word-guide").checked = state.wordGuide;
 }
 function render() {
   $("script-title").value = current().title;
@@ -113,6 +115,7 @@ $("script-body").addEventListener("input", (event) => { current().body = event.t
 $("speed").addEventListener("input", (event) => { state.speed = Number(event.target.value); save(); renderContent(); });
 $("font-size").addEventListener("input", (event) => { state.fontSize = Number(event.target.value); save(); renderContent(); });
 $("mirror").addEventListener("change", (event) => { state.mirror = event.target.checked; save(); renderContent(); });
+$("word-guide").addEventListener("change", (event) => { state.wordGuide = event.target.checked; save(); renderContent(); });
 
 $("import-pdf").addEventListener("click", () => $("pdf-file").click());
 $("pdf-file").addEventListener("change", async (event) => {
@@ -168,7 +171,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
   const root = doc.createElement("section");
   root.className = "presenter";
   root.setAttribute("aria-label", "Teleprompter presentation");
-  root.innerHTML = `<div class="presenter-header"><span class="presenter-chip">${isPip ? "ALWAYS ON TOP" : "PRESENTING"}</span><span class="presenter-title"></span><button class="pip-button" type="button">Always on top ↗</button><button class="close-button" type="button">Close ✕</button></div><div class="presenter-scroll" tabindex="0" aria-label="Scroll script"><div class="presenter-copy"></div></div><div class="presenter-footer"><div class="presenter-controls"><button class="presenter-play" type="button">▶ Play</button><button class="restart-button" type="button">↺ Restart</button><label>Speed <input class="presenter-speed" type="range" min="10" max="150" step="5"></label><label>Size <input class="presenter-size" type="range" min="24" max="96" step="2"></label><button class="mirror-button" type="button"></button></div><span class="presenter-help">SPACE play / pause · ↑↓ speed · R restart · ESC close</span><span class="presenter-message" role="status"></span></div>`;
+  root.innerHTML = `<div class="presenter-header"><span class="presenter-chip">${isPip ? "ALWAYS ON TOP" : "PRESENTING"}</span><span class="presenter-title"></span><button class="pip-button" type="button">Always on top ↗</button><button class="close-button" type="button">Close ✕</button></div><div class="presenter-scroll" tabindex="0" aria-label="Scroll script"><div class="presenter-copy"></div></div><div class="presenter-footer"><div class="presenter-controls"><button class="presenter-play" type="button">▶ Play</button><button class="restart-button" type="button">↺ Restart</button><label>Speed <input class="presenter-speed" type="range" min="10" max="150" step="5"></label><label>Size <input class="presenter-size" type="range" min="24" max="96" step="2"></label><button class="mirror-button" type="button"></button><button class="guide-button" type="button"></button></div><span class="presenter-help">SPACE play / pause · ↑↓ speed · R restart · ESC close</span><span class="presenter-message" role="status"></span></div>`;
   (isPip ? doc.body : $("presenter-host")).append(root);
   const scroll = root.querySelector(".presenter-scroll");
   const copy = root.querySelector(".presenter-copy");
@@ -176,15 +179,76 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
   const speed = root.querySelector(".presenter-speed");
   const size = root.querySelector(".presenter-size");
   const mirror = root.querySelector(".mirror-button");
+  const guideButton = root.querySelector(".guide-button");
   const pip = root.querySelector(".pip-button");
   const message = root.querySelector(".presenter-message");
   root.querySelector(".presenter-title").textContent = current().title.trim() || "Untitled script";
-  copy.textContent = current().body || "Your script is empty. Close the presenter to add your words.";
+  const scriptText = current().body || "Your script is empty. Close the presenter to add your words.";
+  const guide = doc.createElement("div");
+  guide.className = "reading-guide";
+  guide.setAttribute("aria-hidden", "true");
+  root.insertBefore(guide, scroll);
   let playing = false;
   let lastTime = null;
   let frame = 0;
   let position = previousPosition;
   let closed = false;
+  let lines = [];
+  let activeWord = null;
+  function layoutWords() {
+    if (!state.wordGuide) return;
+    guide.style.top = `${scroll.offsetTop + scroll.clientHeight * 0.35}px`;
+    lines = [];
+    const scrollTop = scroll.getBoundingClientRect().top;
+    for (const word of copy.querySelectorAll(".guide-word")) {
+      const top = word.getBoundingClientRect().top - scrollTop + scroll.scrollTop;
+      let line = lines[lines.length - 1];
+      if (!line || Math.abs(line.top - top) > 2) {
+        line = { top, words: [] };
+        lines.push(line);
+      }
+      line.words.push(word);
+    }
+    updateWord();
+  }
+  function updateWord() {
+    if (!state.wordGuide || !lines.length) return;
+    const target = scroll.scrollTop + scroll.clientHeight * 0.35;
+    let index = 0;
+    while (index < lines.length - 1 && target >= (lines[index].top + lines[index + 1].top) / 2) index++;
+    const line = lines[index];
+    const before = index ? (lines[index - 1].top + line.top) / 2 : line.top - 20;
+    const after = index + 1 < lines.length ? (line.top + lines[index + 1].top) / 2 : line.top + 20;
+    const fraction = Math.max(0, Math.min(0.999999, (target - before) / (after - before)));
+    const word = line.words[Math.floor(fraction * line.words.length)];
+    if (word !== activeWord) {
+      if (activeWord) activeWord.classList.remove("active-word");
+      word.classList.add("active-word");
+      activeWord = word;
+    }
+  }
+  function renderWords() {
+    activeWord = null;
+    lines = [];
+    copy.replaceChildren();
+    if (!state.wordGuide) {
+      copy.textContent = scriptText;
+      return;
+    }
+    const fragment = doc.createDocumentFragment();
+    for (const part of scriptText.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) fragment.append(doc.createTextNode(part));
+      else {
+        const word = doc.createElement("span");
+        word.className = "guide-word";
+        word.textContent = part;
+        fragment.append(word);
+      }
+    }
+    copy.append(fragment);
+    layoutWords();
+  }
   function sync() {
     copy.style.fontSize = `${state.fontSize}px`;
     copy.classList.toggle("mirrored", state.mirror);
@@ -192,6 +256,9 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
     size.value = state.fontSize;
     mirror.textContent = state.mirror ? "Mirror on" : "Mirror off";
     mirror.setAttribute("aria-pressed", String(state.mirror));
+    guideButton.textContent = state.wordGuide ? "Word guide on" : "Word guide off";
+    guideButton.setAttribute("aria-pressed", String(state.wordGuide));
+    guide.hidden = !state.wordGuide;
     play.textContent = playing ? "Ⅱ Pause" : "▶ Play";
   }
   function tick(time) {
@@ -218,6 +285,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
     playing = false;
     targetWindow.cancelAnimationFrame(frame);
     doc.removeEventListener("keydown", onKey);
+    targetWindow.removeEventListener("resize", layoutWords);
     root.remove();
     presentation = null;
     if (isPip && !targetWindow.closed) targetWindow.close();
@@ -237,10 +305,12 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
   root.querySelector(".restart-button").addEventListener("click", () => { scroll.scrollTop = 0; position = 0; });
   scroll.addEventListener("scroll", () => {
     if (Math.abs(scroll.scrollTop - position) > 1) position = scroll.scrollTop;
+    updateWord();
   });
   speed.addEventListener("input", () => { state.speed = Number(speed.value); save(); sync(); });
-  size.addEventListener("input", () => { state.fontSize = Number(size.value); save(); sync(); });
-  mirror.addEventListener("click", () => { state.mirror = !state.mirror; save(); sync(); });
+  size.addEventListener("input", () => { state.fontSize = Number(size.value); save(); sync(); layoutWords(); });
+  mirror.addEventListener("click", () => { state.mirror = !state.mirror; save(); sync(); layoutWords(); });
+  guideButton.addEventListener("click", () => { state.wordGuide = !state.wordGuide; save(); sync(); renderWords(); });
   if (isPip) {
     pip.remove();
     targetWindow.addEventListener("pagehide", close, { once: true });
@@ -263,8 +333,10 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
     }
   }
   doc.addEventListener("keydown", onKey);
+  targetWindow.addEventListener("resize", layoutWords);
   presentation = { close };
   sync();
+  renderWords();
   scroll.scrollTop = position;
   scroll.focus();
 }
