@@ -194,7 +194,7 @@ function openPresenter() {
   if (presentation) return;
   createPresenter(window, false);
 }
-function createPresenter(targetWindow, isPip, previousPosition = 0) {
+function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new PresenterTimer()) {
   const doc = targetWindow.document;
   if (isPip) {
     doc.title = "On Cue — Always on top";
@@ -207,7 +207,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
   const root = doc.createElement("section");
   root.className = "presenter";
   root.setAttribute("aria-label", "Teleprompter presentation");
-  root.innerHTML = `<div class="presenter-header"><span class="presenter-chip">${isPip ? "ALWAYS ON TOP" : "PRESENTING"}</span><span class="presenter-title"></span><button class="pip-button" type="button">Always on top ↗</button><button class="close-button" type="button">Close ✕</button></div><div class="presenter-scroll" tabindex="0" aria-label="Scroll script"><div class="presenter-copy"></div></div><div class="presenter-footer"><div class="presenter-controls"><button class="presenter-play" type="button">▶ Play</button><button class="restart-button" type="button">↺ Restart</button><label>Speed <input class="presenter-speed" type="range" min="10" max="150" step="5"></label><label>Size <input class="presenter-size" type="range" min="24" max="96" step="2"></label><button class="mirror-button" type="button"></button><button class="guide-button" type="button"></button></div><span class="presenter-help">SPACE play / pause · ↑↓ speed · R restart · ESC close</span><span class="presenter-message" role="status"></span></div>`;
+  root.innerHTML = `<div class="presenter-header"><span class="presenter-chip">${isPip ? "ALWAYS ON TOP" : "PRESENTING"}</span><span class="presenter-title"></span><button class="pip-button" type="button">Always on top ↗</button><button class="close-button" type="button">Close ✕</button></div><div class="presenter-timer" aria-label="Presenter timer"><div class="timer-main"><span class="timer-label">Elapsed</span><span class="timer-display" aria-label="Elapsed time">00:00:00</span><button class="timer-toggle" type="button">Start timer</button><button class="timer-reset" type="button">Reset timer</button><span class="timer-expired" role="status"></span></div><details class="timer-settings"><summary>Timer settings</summary><form class="timer-form" novalidate><span>Countdown duration</span><label>Hours <input class="timer-hours" type="text" inputmode="numeric" value="0" size="4"></label><label>Minutes <input class="timer-minutes" type="text" inputmode="numeric" value="0" size="2"></label><label>Seconds <input class="timer-seconds" type="text" inputmode="numeric" value="0" size="2"></label><button type="submit">Set countdown</button><button class="timer-elapsed" type="button">Use elapsed</button><span class="timer-error" role="status" id="timer-error"></span></form></details></div><div class="presenter-scroll" tabindex="0" aria-label="Scroll script"><div class="presenter-copy"></div></div><div class="presenter-footer"><div class="presenter-controls"><button class="presenter-play" type="button">▶ Play</button><button class="restart-button" type="button">↺ Restart</button><label>Speed <input class="presenter-speed" type="range" min="10" max="150" step="5"></label><label>Size <input class="presenter-size" type="range" min="24" max="96" step="2"></label><button class="mirror-button" type="button"></button><button class="guide-button" type="button"></button></div><span class="presenter-help">SPACE play / pause · ↑↓ speed · R restart · ESC close</span><span class="presenter-message" role="status"></span></div>`;
   (isPip ? doc.body : $("presenter-host")).append(root);
   const scroll = root.querySelector(".presenter-scroll");
   const copy = root.querySelector(".presenter-copy");
@@ -218,6 +218,65 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
   const guideButton = root.querySelector(".guide-button");
   const pip = root.querySelector(".pip-button");
   const message = root.querySelector(".presenter-message");
+  const timerLabel = root.querySelector(".timer-label");
+  const timerDisplay = root.querySelector(".timer-display");
+  const timerToggle = root.querySelector(".timer-toggle");
+  const timerReset = root.querySelector(".timer-reset");
+  const timerExpired = root.querySelector(".timer-expired");
+  const timerError = root.querySelector(".timer-error");
+  const timerInputs = [".timer-hours", ".timer-minutes", ".timer-seconds"].map(selector => root.querySelector(selector));
+  if (timer.duration !== null) {
+    const seconds = timer.duration / 1000;
+    timerInputs[0].value = Math.floor(seconds / 3600);
+    timerInputs[1].value = Math.floor(seconds / 60) % 60;
+    timerInputs[2].value = seconds % 60;
+  }
+  function renderTimer() {
+    const current = timer.read();
+    const countdown = current.duration !== null;
+    const total = countdown ? Math.ceil((current.duration - current.elapsed) / 1000) : Math.floor(current.elapsed / 1000);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    const seconds = total % 60;
+    timerLabel.textContent = countdown ? "Remaining" : "Elapsed";
+    timerDisplay.textContent = [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+    timerDisplay.setAttribute("aria-label", `${countdown ? "Remaining" : "Elapsed"} time ${hours} hours ${minutes} minutes ${seconds} seconds`);
+    timerToggle.textContent = current.running ? "Pause timer" : current.elapsed ? "Resume timer" : "Start timer";
+    timerToggle.disabled = current.expired;
+    timerReset.textContent = countdown ? "Reset to duration" : "Reset to zero";
+    const expiryMessage = current.expired ? "Time is up" : "";
+    if (timerExpired.textContent !== expiryMessage) timerExpired.textContent = expiryMessage;
+  }
+  function clearTimerError() {
+    timerError.textContent = "";
+    timerInputs.forEach(input => { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); });
+  }
+  timerToggle.addEventListener("click", () => {
+    if (timer.read().running) timer.pause();
+    else timer.start();
+    renderTimer();
+  });
+  timerReset.addEventListener("click", () => { timer.reset(); renderTimer(); });
+  root.querySelector(".timer-elapsed").addEventListener("click", () => {
+    timer.configure(null);
+    clearTimerError();
+    renderTimer();
+  });
+  root.querySelector(".timer-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const values = timerInputs.map(input => input.value.trim());
+    const numbers = values.map(Number);
+    if (values.some(value => !/^\d+$/.test(value)) || numbers[0] > 9999 || numbers[1] > 59 || numbers[2] > 59 || numbers.every(value => value === 0)) {
+      timerInputs.forEach(input => { input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", "timer-error"); });
+      timerError.textContent = "Enter a nonzero duration: hours 0–9999, minutes and seconds 0–59.";
+      return;
+    }
+    timer.configure((numbers[0] * 3600 + numbers[1] * 60 + numbers[2]) * 1000);
+    clearTimerError();
+    renderTimer();
+  });
+  renderTimer();
+  const timerInterval = targetWindow.setInterval(renderTimer, 250);
   root.querySelector(".presenter-title").textContent = current().title.trim() || "Untitled script";
   const scriptText = current().body || "Your script is empty. Close the presenter to add your words.";
   const guide = doc.createElement("div");
@@ -320,6 +379,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
     closed = true;
     playing = false;
     targetWindow.cancelAnimationFrame(frame);
+    targetWindow.clearInterval(timerInterval);
     doc.removeEventListener("keydown", onKey);
     targetWindow.removeEventListener("resize", layoutWords);
     root.remove();
@@ -328,9 +388,9 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
     renderContent();
   }
   function onKey(event) {
-    if (event.target instanceof targetWindow.HTMLInputElement) return;
+    if (event.key === "Escape") { event.preventDefault(); close(); return; }
+    if (event.target.closest("input, select, textarea") || (event.code === "Space" && event.target.closest("button, summary"))) return;
     if (event.code === "Space") { event.preventDefault(); toggle(); }
-    else if (event.key === "Escape") { event.preventDefault(); close(); }
     else if (event.key.toLowerCase() === "r") { event.preventDefault(); scroll.scrollTop = 0; position = 0; }
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault(); state.speed = Math.max(10, Math.min(150, state.speed + (event.key === "ArrowUp" ? 5 : -5))); save(); sync();
@@ -355,15 +415,23 @@ function createPresenter(targetWindow, isPip, previousPosition = 0) {
       pip.textContent = "Always on top unavailable";
       pip.addEventListener("click", () => { message.textContent = "Always on top requires Document Picture-in-Picture in a supported Chrome or Edge browser."; });
     } else {
+      let openingPip = false;
       pip.addEventListener("click", async () => {
+        if (openingPip) return;
+        openingPip = true;
+        pip.disabled = true;
         try {
           const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 650, height: 480 });
+          if (closed) { pipWindow.close(); return; }
           const oldPosition = scroll.scrollTop;
           close();
-          createPresenter(pipWindow, true, oldPosition);
+          createPresenter(pipWindow, true, oldPosition, timer);
         } catch (error) {
           console.error("Could not open always-on-top window:", error);
           message.textContent = "Could not open the always-on-top window. Check your browser settings and try again.";
+        } finally {
+          openingPip = false;
+          pip.disabled = false;
         }
       });
     }
