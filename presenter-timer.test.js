@@ -10,6 +10,7 @@ class Element {
   constructor() {
     this.listeners = {};
     this.attributes = {};
+    this.dataset = {};
     this.style = {};
     this.classList = { toggle() {}, remove() {}, add() {} };
     this.value = "0";
@@ -27,6 +28,7 @@ class Element {
   }
   querySelector(selector) { return this.elements[selector]; }
   querySelectorAll() { return []; }
+  getBoundingClientRect() { return { top: 0 }; }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(type, listener) { this.listeners[type] = listener; }
@@ -45,10 +47,13 @@ function makeWindow() {
   const document = {
     body, head,
     createElement: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    createTextNode: text => ({ textContent: text }),
     addEventListener() {},
     removeEventListener() {}
   };
   const intervals = new Map();
+  const listeners = {};
   let nextId = 0;
   return {
     document, closed: false,
@@ -57,8 +62,9 @@ function makeWindow() {
     tick() { for (const callback of intervals.values()) callback(); },
     requestAnimationFrame() { return 1; },
     cancelAnimationFrame() {},
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, listener) { listeners[type] = listener; },
+    removeEventListener(type) { delete listeners[type]; },
+    dispatch(type) { if (listeners[type]) listeners[type](); },
     close() { this.closed = true; }
   };
 }
@@ -74,12 +80,76 @@ function harness(supportsPip) {
   const context = vm.createContext({
     window: main, PresenterTimer, URL, location: { href: "http://localhost/" },
     $: () => host, presentation: null, current: () => ({ title: "Test", body: "Script" }),
-    state: { speed: 40, fontSize: 48, mirror: false, wordGuide: false },
+    state: { speed: 40, fontSize: 48, mirror: false, wordGuide: false, readingWidth: 1000, contrast: "standard" },
     renderContent() {}, save() {}, console
   });
+
   vm.runInContext(code, context);
   return { main, pip, host, context, resolvePip: () => resolvePip(pip) };
 }
+
+test("width reflow and resize retain the reading line and update the word guide", () => {
+  const h = harness(false);
+  h.context.state.wordGuide = true;
+  h.context.createPresenter(h.main, false);
+  const root = h.host.children[0];
+  const scroll = root.querySelector(".presenter-scroll");
+  const copy = root.querySelector(".presenter-copy");
+  const words = [new Element(), new Element(), new Element()];
+  const tops = [100, 200, 300];
+  const active = new Set();
+  words.forEach((word, index) => {
+    word.getBoundingClientRect = () => ({ top: tops[index] - scroll.scrollTop });
+    word.classList = { add: () => active.add(index), remove: () => active.delete(index) };
+  });
+  copy.querySelectorAll = () => words;
+  h.main.dispatch("resize");
+  scroll.scrollTop = 100;
+  scroll.dispatch("scroll");
+  assert.deepEqual([...active], [1]);
+  tops.splice(0, 3, 100, 450, 600);
+  const width = root.querySelector(".presenter-width");
+  width.value = "400";
+  width.dispatch("input");
+  assert.equal(scroll.scrollTop, 350);
+  assert.deepEqual([...active], [1]);
+  tops.splice(0, 3, 100, 500, 700);
+  h.main.dispatch("resize");
+  assert.equal(scroll.scrollTop, 400);
+  assert.deepEqual([...active], [1]);
+});
+
+test("picture-in-picture restores the original reading line after styles load", () => {
+  const h = harness(false);
+  const pip = h.pip;
+  const createElement = pip.document.createElement;
+  let scroll;
+  let shifted = false;
+  const words = [new Element(), new Element()];
+  pip.document.createElement = tag => {
+    const element = createElement(tag);
+    if (tag === "section") {
+      const setMarkup = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML").set;
+      Object.defineProperty(element, "innerHTML", {
+        set(value) {
+          setMarkup.call(this, value);
+          scroll = this.querySelector(".presenter-scroll");
+          this.querySelector(".presenter-copy").querySelectorAll = () => words;
+        }
+      });
+    }
+    return element;
+  };
+  words.forEach((word, index) => {
+    word.getBoundingClientRect = () => ({ top: (index ? (shifted ? 500 : 200) : 100) - scroll.scrollTop });
+  });
+  h.context.state.wordGuide = true;
+  h.context.createPresenter(pip, true, { position: 100, anchorIndex: 1, anchorOffset: 5 });
+  shifted = true;
+  pip.dispatch("resize");
+  pip.document.head.children[0].dispatch("load");
+  assert.equal(scroll.scrollTop, 400);
+});
 
 test("running countdown and paused elapsed timer transfer to picture-in-picture and close resets the session", async () => {
   let now = 0;
@@ -87,6 +157,12 @@ test("running countdown and paused elapsed timer transfer to picture-in-picture 
   const timer = new PresenterTimer(() => now);
   h.context.createPresenter(h.main, false, 0, timer);
   const original = h.host.children[0];
+  const width = original.querySelector(".presenter-width");
+  width.value = "400";
+  width.dispatch("input");
+  const contrast = original.querySelector(".presenter-contrast");
+  contrast.value = "high";
+  contrast.dispatch("change");
   original.querySelector(".timer-seconds").value = "10";
   original.querySelector(".timer-form").dispatch("submit");
   original.querySelector(".timer-toggle").dispatch("click");
@@ -96,6 +172,9 @@ test("running countdown and paused elapsed timer transfer to picture-in-picture 
   h.resolvePip();
   await opening;
   const transferred = h.pip.document.body.children[0];
+  assert.equal(transferred.querySelector(".presenter-width").value, 400);
+  assert.equal(transferred.querySelector(".presenter-contrast").value, "high");
+  assert.equal(transferred.dataset.contrast, "high");
   assert.equal(transferred.querySelector(".timer-display").textContent, "00:00:05");
   assert.equal(transferred.querySelector(".timer-toggle").textContent, "Pause timer");
   transferred.querySelector(".timer-toggle").dispatch("click");
