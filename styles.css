@@ -36,6 +36,9 @@ summary:focus-visible{outline:3px solid #ec8c67;outline-offset:3px}
 .preview-window[data-contrast="high"] .preview-rule{background:#fff}
 .presenter button{border-color:#899f8e}
 .presenter-controls label{display:flex;align-items:center;gap:4px}
+.presenter-controls .presenter-slider{gap:6px;font-size:12px;color:#f3f5ed}
+.presenter-slider input{flex-shrink:0}
+.presenter-value{min-width:4.5em;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .presenter-controls select{max-width:100%;padding:6px;color:#f3f5ed;background:#2c3b31;border:1px solid #899f8e;border-radius:5px}
 .presenter-copy{width:100%;min-width:0}
 .presenter-scroll{overflow-anchor:none}
