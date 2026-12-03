@@ -15,6 +15,10 @@ Open http://127.0.0.1:4173. Keep the terminal open while using the app. A differ
 
 Run `npm run build` to generate the static site in `dist`. The included GitHub Actions workflow publishes it to GitHub Pages on pushes to `main`. Scripts saved on the local preview and on the published site are separate because browser storage is scoped to each origin.
 
+## Script library
+
+Use the up and down buttons on a script to change its position; these buttons work with touch and keyboard as well as a mouse. The order is saved locally and included in library backups. Use the delete button on any script, or **Delete script** in the editor for the selected script. Deletion requires confirmation; deleting the last script creates a blank one. If saving fails, the deletion or reorder is not applied. Backups made before deletion remain unchanged.
+
 ## Workspace theme
 
 Choose **Light**, **Dark**, or **System** under **Workspace theme**. Light is the default; System follows your device's appearance and updates when it changes. The choice is saved locally with your scripts and is separate from the presenter's reading contrast and text size. If browser storage is unavailable, the choice applies for the current session but cannot be saved.
@@ -61,4 +65,4 @@ Password-protected PDFs and Word documents must first be unlocked. Scanned or im
 
 Choose **Download current script (.txt)** for the selected script's UTF-8 text, or **Download library backup (.json)** for a versioned backup of every script's title and body. Settings, selection, and script IDs are not included. Downloads are not encrypted by the app. Make backups yourself and save them somewhere safe outside browser site data; they are not automatic.
 
-To move a library to another device or origin, copy the backup there, open On Cue, and choose **Restore library backup**. Restoration adds scripts with new IDs without replacing existing scripts or changing the selection. Restoring the same backup again adds duplicates. Invalid, unreadable, unsupported, or oversized files (over 50 MiB) are rejected without changing the library. If browser storage is unavailable or full, free space or enable storage and try again; a restore is not applied unless it can be saved. Both export and restore process files on the device and do not upload script content.
+To move a library to another device or origin, copy the backup there, open On Cue, and choose **Restore library backup**. Restoration adds scripts in backup order with new IDs without replacing existing scripts or changing the selection. Restoring the same backup again adds duplicates. Invalid, unreadable, unsupported, or oversized files (over 50 MiB) are rejected without changing the library. If browser storage is unavailable or full, free space or enable storage and try again; a restore is not applied unless it can be saved. Both export and restore process files on the device and do not upload script content.

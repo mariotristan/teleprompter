@@ -65,11 +65,14 @@ function save(candidate = state) {
   }
 }
 function current() { return state.scripts.find(s => s.id === state.currentId); }
-function renderList() {
+function renderList(focusId, focusAction) {
   const list = $("script-list");
   list.replaceChildren();
-  for (const script of state.scripts) {
+  for (const [index, script] of state.scripts.entries()) {
+    const row = document.createElement("div");
+    row.className = "script-row";
     const button = document.createElement("button");
+    button.type = "button";
     button.className = `script-item${script.id === state.currentId ? " active" : ""}`;
     button.setAttribute("aria-current", script.id === state.currentId ? "true" : "false");
     button.title = script.title.trim() || "Untitled script";
@@ -84,8 +87,65 @@ function renderList() {
     arrow.textContent = script.id === state.currentId ? "→" : "";
     button.append(icon, name, arrow);
     button.addEventListener("click", () => { state.currentId = script.id; save(); render(); });
-    list.append(button);
+    const controls = document.createElement("div");
+    controls.className = "script-actions";
+    const actions = { select: button };
+    for (const [action, label, symbol, disabled] of [
+      ["up", "Move up", "↑", index === 0],
+      ["down", "Move down", "↓", index === state.scripts.length - 1],
+      ["delete", "Delete", "×", false]
+    ]) {
+      const control = document.createElement("button");
+      control.type = "button";
+      control.className = "script-action";
+      control.textContent = symbol;
+      control.setAttribute("aria-label", `${label} ${script.title.trim() || "Untitled script"}`);
+      control.title = `${label} ${script.title.trim() || "Untitled script"}`;
+      control.disabled = disabled;
+      control.addEventListener("click", () => {
+        if (action === "delete") deleteScript(script.id, true);
+        else moveScript(script.id, action === "up" ? -1 : 1);
+      });
+      controls.append(control);
+      actions[action] = control;
+    }
+    row.append(button, controls);
+    list.append(row);
+    if (script.id === focusId) {
+      const target = actions[focusAction];
+      (target && !target.disabled ? target : actions[focusAction === "up" ? "down" : "up"] || button).focus();
+    }
   }
+}
+function moveScript(id, direction) {
+  const index = state.scripts.findIndex(script => script.id === id);
+  const destination = index + direction;
+  if (index < 0 || destination < 0 || destination >= state.scripts.length) return;
+  const scripts = state.scripts.slice();
+  [scripts[index], scripts[destination]] = [scripts[destination], scripts[index]];
+  const next = { ...state, scripts };
+  if (!save(next)) {
+    notify("Script order not changed: couldn't save locally. Check browser storage or available space.");
+    return;
+  }
+  state = next;
+  renderList(id, direction < 0 ? "up" : "down");
+  notify(`Moved "${scripts[destination].title.trim() || "Untitled script"}" to position ${destination + 1} of ${scripts.length}.`);
+}
+function deleteScript(id, focusList = false) {
+  const script = state.scripts.find(item => item.id === id);
+  if (!script || !confirm(`Delete "${script.title.trim() || "Untitled script"}"? This cannot be undone.`)) return;
+  const scripts = state.scripts.filter(item => item.id !== id);
+  if (!scripts.length) scripts.push(newScript());
+  const next = { ...state, scripts, currentId: state.currentId === id ? scripts[0].id : state.currentId };
+  if (!save(next)) {
+    notify("Script not deleted: couldn't save locally. Check browser storage or available space.");
+    return;
+  }
+  state = next;
+  render();
+  if (focusList) renderList(state.currentId, "select");
+  notify(`Deleted "${script.title.trim() || "Untitled script"}".`);
 }
 function renderContent() {
   const script = current();
@@ -122,13 +182,7 @@ function addScript(title, body) {
   return saved;
 }
 $("new-script").addEventListener("click", () => { addScript("Untitled script", ""); $("script-title").focus(); $("script-title").select(); });
-$("delete-script").addEventListener("click", () => {
-  if (!confirm(`Delete "${current().title.trim() || "Untitled script"}"? This cannot be undone.`)) return;
-  state.scripts = state.scripts.filter(s => s.id !== state.currentId);
-  if (!state.scripts.length) state.scripts.push(newScript());
-  state.currentId = state.scripts[0].id;
-  save(); render();
-});
+$("delete-script").addEventListener("click", () => deleteScript(state.currentId));
 $("script-title").addEventListener("input", (event) => { current().title = event.target.value; save(); renderList(); });
 $("script-body").addEventListener("input", (event) => { current().body = event.target.value; save(); renderContent(); });
 $("speed").addEventListener("input", (event) => { state.speed = Number(event.target.value); save(); renderContent(); });
