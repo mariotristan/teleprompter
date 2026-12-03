@@ -23,7 +23,11 @@ class Element {
   set innerHTML(value) {
     this.elements = {};
     for (const match of value.matchAll(/class="([^"]+)"/g)) {
-      for (const name of match[1].split(" ")) this.elements[`.${name}`] = new Element();
+      for (const name of match[1].split(" ")) {
+        const element = new Element();
+        element.parentElement = new Element();
+        this.elements[`.${name}`] = element;
+      }
     }
   }
   querySelector(selector) {
@@ -89,18 +93,62 @@ function harness(supportsPip) {
   let resolvePip;
   if (supportsPip) main.documentPictureInPicture = { requestWindow: () => new Promise(resolve => { resolvePip = resolve; }) };
   const source = fs.readFileSync(require.resolve("./app.js"), "utf8");
+  const readingSettings = source.slice(source.indexOf("function syncReadingSlider("), source.indexOf("function render()"));
   const code = source.slice(source.indexOf("function scriptLines("), source.indexOf('$("present").addEventListener'));
   const clickerValidation = source.slice(source.indexOf("const reservedClickerCodes"), source.indexOf("state.previousCueKey ="));
+  const editor = {};
   const context = vm.createContext({
     window: main, PresenterTimer, URL, location: { href: "http://localhost/" },
-    $: () => host, presentation: null, current: () => ({ title: "Test", body: "Script" }),
+    $: id => {
+      if (id === "presenter-host") return host;
+      if (!editor[id]) {
+        editor[id] = new Element();
+        editor[id].parentElement = new Element();
+      }
+      return editor[id];
+    }, presentation: null, current: () => ({ title: "Test", body: "Script" }),
     state: { speed: 40, fontSize: 48, mirror: false, wordGuide: false, readingWidth: 1000, contrast: "standard", previousCueKey: "ArrowLeft", nextCueKey: "ArrowRight" },
     renderContent() {}, save() {}, console
   });
 
-  vm.runInContext(clickerValidation + code, context);
-  return { main, pip, host, context, resolvePip: () => resolvePip(pip) };
+  vm.runInContext(readingSettings + clickerValidation + code, context);
+  return { main, pip, host, editor, context, resolvePip: () => resolvePip(pip) };
 }
+
+test("presenter slider values update with units, keyboard changes and workspace settings", () => {
+  for (const isPip of [false, true]) {
+    const h = harness(false);
+    const target = isPip ? h.pip : h.main;
+    h.context.createPresenter(target, isPip);
+    const root = (isPip ? target.document.body : h.host).children[0];
+    for (const [selector, key, editorId, outputId, initial, min, max, unit] of [
+      [".presenter-speed", "speed", "speed", "speed-value", 40, 10, 150, "px/sec"],
+      [".presenter-size", "fontSize", "font-size", "font-value", 48, 24, 96, "px"],
+      [".presenter-width", "readingWidth", "reading-width", "width-value", 1000, 400, 1400, "px"]
+    ]) {
+      const slider = root.querySelector(selector);
+      const output = slider.parentElement.children[0];
+      assert.equal(output.textContent, `${initial} ${unit}`);
+      for (const next of [min, max]) {
+        slider.value = String(next);
+        slider.dispatch("input");
+        assert.equal(h.context.state[key], next);
+        assert.equal(output.textContent, `${next} ${unit}`);
+        assert.equal(slider.attributes["aria-valuetext"], `${next} ${unit}`);
+        assert.equal(h.editor[outputId].textContent, `${next} ${unit}`);
+      }
+      h.context.state[key] = initial;
+      h.context.renderContent();
+      assert.equal(slider.value, initial);
+      assert.equal(output.textContent, `${initial} ${unit}`);
+      assert.equal(h.editor[editorId].value, initial);
+    }
+    target.document.dispatch("keydown", { key: "ArrowUp", code: "ArrowUp", target: { closest: () => null }, preventDefault() {} });
+    const speed = root.querySelector(".presenter-speed");
+    assert.equal(speed.parentElement.children[0].textContent, "45 px/sec");
+    assert.equal(h.editor["speed-value"].textContent, "45 px/sec");
+  }
+});
 
 test("width reflow and resize retain the reading line and update the word guide", () => {
   const h = harness(false);
@@ -216,6 +264,7 @@ test("running countdown and paused elapsed timer transfer to picture-in-picture 
   await opening;
   const transferred = h.pip.document.body.children[0];
   assert.equal(transferred.querySelector(".presenter-width").value, 400);
+  assert.equal(transferred.querySelector(".presenter-width").parentElement.children[0].textContent, "400 px");
   assert.equal(transferred.querySelector(".presenter-contrast").value, "high");
   assert.equal(transferred.dataset.contrast, "high");
   assert.equal(transferred.querySelector(".timer-display").textContent, "00:00:05");

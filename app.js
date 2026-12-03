@@ -197,6 +197,16 @@ function deleteScript(id, focusList = false) {
   if (focusList) renderList(state.currentId, "select");
   notify(`Deleted "${script.title.trim() || "Untitled script"}".`);
 }
+function syncReadingSlider(slider, output, value, unit) {
+  slider.value = value;
+  output.textContent = `${value} ${unit}`;
+  slider.setAttribute("aria-valuetext", output.textContent);
+}
+function renderReadingSettings() {
+  syncReadingSlider($("speed"), $("speed-value"), state.speed, "px/sec");
+  syncReadingSlider($("font-size"), $("font-value"), state.fontSize, "px");
+  syncReadingSlider($("reading-width"), $("width-value"), state.readingWidth, "px");
+}
 function renderContent() {
   const script = current();
   const words = script.body.trim() ? script.body.trim().split(/\s+/).length : 0;
@@ -204,18 +214,14 @@ function renderContent() {
   $("read-time").textContent = `~${words ? Math.max(1, Math.ceil(words / 130)) : 0} min read`;
   $("preview-text").textContent = script.body ? scriptLines(script.body).map(line => line.text).join("") : "Your words will appear here, ready for the moment.";
   $("preview-text").classList.toggle("mirrored", state.mirror);
-  $("speed").value = state.speed;
-  $("speed-value").textContent = `${state.speed} px / sec`;
-  $("font-size").value = state.fontSize;
-  $("font-value").textContent = `${state.fontSize} px`;
+  renderReadingSettings();
   $("mirror").checked = state.mirror;
   $("word-guide").checked = state.wordGuide;
-  $("reading-width").value = state.readingWidth;
-  $("width-value").textContent = `${state.readingWidth} px`;
   $("contrast").value = state.contrast;
   $("theme").value = state.theme;
   $("preview-text").style.maxWidth = `${state.readingWidth / 10}%`;
   $("preview-text").parentElement.dataset.contrast = state.contrast;
+  if (presentation) presentation.updateSettings();
 }
 function render() {
   $("script-title").value = current().title;
@@ -421,6 +427,14 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   const speed = root.querySelector(".presenter-speed");
   const size = root.querySelector(".presenter-size");
   const width = root.querySelector(".presenter-width");
+  const sliderOutputs = [speed, size, width].map(slider => {
+    const output = doc.createElement("output");
+    output.className = "presenter-value";
+    output.setAttribute("aria-hidden", "true");
+    slider.parentElement.classList.add("presenter-slider");
+    slider.parentElement.append(output);
+    return output;
+  });
   const contrast = root.querySelector(".presenter-contrast");
   const mirror = root.querySelector(".mirror-button");
   const guideButton = root.querySelector(".guide-button");
@@ -697,9 +711,10 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
     copy.style.maxWidth = `${state.readingWidth}px`;
     root.dataset.contrast = state.contrast;
     copy.classList.toggle("mirrored", state.mirror);
-    speed.value = state.speed;
-    size.value = state.fontSize;
-    width.value = state.readingWidth;
+    syncReadingSlider(speed, sliderOutputs[0], state.speed, "px/sec");
+    syncReadingSlider(size, sliderOutputs[1], state.fontSize, "px");
+    syncReadingSlider(width, sliderOutputs[2], state.readingWidth, "px");
+    renderReadingSettings();
     contrast.value = state.contrast;
     mirror.textContent = state.mirror ? "Mirror on" : "Mirror off";
     mirror.setAttribute("aria-pressed", String(state.mirror));
@@ -852,7 +867,7 @@ function createPresenter(targetWindow, isPip, previousPosition = 0, timer = new 
   }
   const resizeObserver = targetWindow.ResizeObserver ? new targetWindow.ResizeObserver(layoutWords) : null;
   if (resizeObserver) { resizeObserver.observe(scroll); resizeObserver.observe(copy); }
-  presentation = { close };
+  presentation = { close, updateSettings() { sync(); layoutWords(); } };
   renderBindings();
   syncWakeLock();
   sync();
