@@ -15,6 +15,10 @@ Open http://127.0.0.1:4173. Keep the terminal open while using the app. A differ
 
 Run `npm run build` to generate the static site in `dist`. The included GitHub Actions workflow publishes it to GitHub Pages on pushes to `main`. Scripts saved on the local preview and on the published site are separate because browser storage is scoped to each origin.
 
+## Workspace theme
+
+Choose **Light**, **Dark**, or **System** under **Workspace theme**. Light is the default; System follows your device's appearance and updates when it changes. The choice is saved locally with your scripts and is separate from the presenter's reading contrast and text size. If browser storage is unavailable, the choice applies for the current session but cannot be saved.
+
 ## Present
 
 Write or select a script, adjust speed and size, then choose **Start presenting**. Play or pause with Space, adjust speed with the up/down arrows, restart with R, and close with Escape. Text can be mirrored for a physical teleprompter.

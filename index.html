@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#11131a">
   <title>On Cue — Your words, in the moment</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <script defer src="timer.js"></script>
   <script defer src="backup.js"></script>
@@ -41,6 +42,7 @@
             <section class="settings-card">
               <div class="section-label"><span class="section-number">02</span> MAKE IT YOURS</div>
               <h2>Set the pace.</h2><p>Make it comfortable before you go live.</p>
+              <div class="setting"><div class="setting-label"><label for="theme">Workspace theme</label></div><select id="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
               <div class="setting"><div class="setting-label"><label for="speed">Scroll speed</label><output id="speed-value"></output></div><input id="speed" type="range" min="10" max="150" step="5"><div class="range-ends"><span>Easy does it</span><span>Pick it up</span></div></div>
               <div class="setting"><div class="setting-label"><label for="font-size">Text size</label><output id="font-value"></output></div><input id="font-size" type="range" min="24" max="96" step="2"><div class="range-ends"><span>Aa</span><span class="big-aa">Aa</span></div></div>
               <div class="setting"><div class="setting-label"><label for="reading-width">Reading width</label><output id="width-value"></output></div><input id="reading-width" type="range" min="400" max="1400" step="50"><div class="range-ends"><span>Narrow</span><span>Wide</span></div></div>
@@ -51,7 +53,7 @@
             <section class="preview-card"><div class="preview-top"><div class="section-label"><span class="section-number">03</span> THE VIEW</div><span class="live-pill"><i></i> PREVIEW</span></div><div class="preview-window" tabindex="0" aria-label="Script preview"><div class="preview-rule"></div><div id="preview-text"></div></div><div class="preview-bottom"><span>LOOKING GOOD?</span><button id="present" class="button button-primary">Start presenting <span>↗</span></button></div></section>
           </div>
         </div>
-        <div class="workspace-foot"><span>ON CUE <span class="brand-dot">✳</span> MADE FOR HUMAN MOMENTS</span><span>TAKE A BREATH. YOU'VE GOT THIS.</span></div>
+        <footer class="workspace-foot"><span>ON CUE <span class="brand-dot">✳</span> MADE FOR HUMAN MOMENTS</span><span>© 2026 Mario Tristan</span></footer>
       </div>
     </main>
   </div>
