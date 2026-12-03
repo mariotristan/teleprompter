@@ -89,47 +89,97 @@ function renderList(focusId, focusAction) {
     button.addEventListener("click", () => { state.currentId = script.id; save(); render(); });
     const controls = document.createElement("div");
     controls.className = "script-actions";
-    const actions = { select: button };
-    for (const [action, label, symbol, disabled] of [
-      ["up", "Move up", "↑", index === 0],
-      ["down", "Move down", "↓", index === state.scripts.length - 1],
-      ["delete", "Delete", "×", false]
-    ]) {
-      const control = document.createElement("button");
-      control.type = "button";
-      control.className = "script-action";
-      control.textContent = symbol;
-      control.setAttribute("aria-label", `${label} ${script.title.trim() || "Untitled script"}`);
-      control.title = `${label} ${script.title.trim() || "Untitled script"}`;
-      control.disabled = disabled;
-      control.addEventListener("click", () => {
-        if (action === "delete") deleteScript(script.id, true);
-        else moveScript(script.id, action === "up" ? -1 : 1);
-      });
-      controls.append(control);
-      actions[action] = control;
-    }
+    row.dataset.scriptId = script.id;
+    const handle = document.createElement("button");
+    handle.type = "button";
+    handle.className = "script-action script-drag";
+    handle.textContent = "⠿";
+    handle.setAttribute("aria-label", `Reorder ${script.title.trim() || "Untitled script"}, position ${index + 1} of ${state.scripts.length}`);
+    handle.setAttribute("aria-describedby", "reorder-hint");
+    handle.title = "Drag to reorder; use arrow keys to move";
+    handle.addEventListener("keydown", event => {
+      const direction = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+      if (!direction) return;
+      event.preventDefault();
+      moveScript(script.id, index + direction, true);
+    });
+    setupScriptDrag(handle, row, script.id);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "script-action";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Delete ${script.title.trim() || "Untitled script"}`);
+    remove.title = `Delete ${script.title.trim() || "Untitled script"}`;
+    remove.addEventListener("click", () => deleteScript(script.id, true));
+    controls.append(handle, remove);
     row.append(button, controls);
     list.append(row);
     if (script.id === focusId) {
-      const target = actions[focusAction];
-      (target && !target.disabled ? target : actions[focusAction === "up" ? "down" : "up"] || button).focus();
+      (focusAction === "handle" ? handle : button).focus();
     }
   }
 }
-function moveScript(id, direction) {
+function setupScriptDrag(handle, row, id) {
+  let drag = null;
+  function targetAt(event) {
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const targetRow = target && target.closest(".script-row");
+    return targetRow && $("script-list").contains(targetRow) ? targetRow : null;
+  }
+  function clearDrag() {
+    if (drag.target) drag.target.classList.remove("script-drop-target");
+    row.classList.remove("script-dragging");
+  }
+  handle.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target: null, active: false };
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener("pointermove", event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    drag.active = true;
+    row.classList.add("script-dragging");
+    const target = targetAt(event);
+    if (target !== drag.target) {
+      if (drag.target) drag.target.classList.remove("script-drop-target");
+      drag.target = target;
+      if (target) target.classList.add("script-drop-target");
+    }
+  });
+  handle.addEventListener("pointerup", event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const target = drag.active ? targetAt(event) : null;
+    clearDrag();
+    drag = null;
+    if (target) moveScript(id, state.scripts.findIndex(script => script.id === target.dataset.scriptId), false);
+  });
+  handle.addEventListener("pointercancel", event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    clearDrag();
+    drag = null;
+    notify("Script reorder cancelled.");
+  });
+  handle.addEventListener("lostpointercapture", () => {
+    if (!drag) return;
+    clearDrag();
+    drag = null;
+    notify("Script reorder cancelled.");
+  });
+}
+function moveScript(id, destination, focusHandle) {
   const index = state.scripts.findIndex(script => script.id === id);
-  const destination = index + direction;
-  if (index < 0 || destination < 0 || destination >= state.scripts.length) return;
+  if (index < 0 || destination < 0 || destination >= state.scripts.length || index === destination) return;
   const scripts = state.scripts.slice();
-  [scripts[index], scripts[destination]] = [scripts[destination], scripts[index]];
+  scripts.splice(destination, 0, scripts.splice(index, 1)[0]);
   const next = { ...state, scripts };
   if (!save(next)) {
     notify("Script order not changed: couldn't save locally. Check browser storage or available space.");
     return;
   }
   state = next;
-  renderList(id, direction < 0 ? "up" : "down");
+  renderList(focusHandle ? id : undefined, "handle");
   notify(`Moved "${scripts[destination].title.trim() || "Untitled script"}" to position ${destination + 1} of ${scripts.length}.`);
 }
 function deleteScript(id, focusList = false) {
