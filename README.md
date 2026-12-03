@@ -17,7 +17,7 @@ Run `npm run build` to generate the static site in `dist`. The included GitHub A
 
 ## Script library
 
-Use the up and down buttons on a script to change its position; these buttons work with touch and keyboard as well as a mouse. The order is saved locally and included in library backups. Use the delete button on any script, or **Delete script** in the editor for the selected script. Deletion requires confirmation; deleting the last script creates a blank one. If saving fails, the deletion or reorder is not applied. Backups made before deletion remain unchanged.
+Drag a script's grip onto another script to move it to that position, using a mouse, pen, or touch. With a keyboard, focus the grip and use the arrow keys to move it one position at a time. The order is saved locally and included in library backups. Use the delete button on any script, or **Delete script** in the editor for the selected script. Deletion requires confirmation; deleting the last script creates a blank one. If saving fails, the deletion or reorder is not applied. Backups made before deletion remain unchanged.
 
 ## Workspace theme
 

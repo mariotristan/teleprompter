@@ -13,6 +13,10 @@
 .script-action{min-width:44px;min-height:44px;border:1px solid #718a76;border-radius:5px;background:#34443a;color:#fff;font-size:18px}
 .script-action:hover:not(:disabled){background:#465b4c}
 .script-action:disabled{opacity:.45;cursor:not-allowed}
+.script-drag{cursor:grab;touch-action:none}
+.script-drag:active{cursor:grabbing}
+.script-dragging{opacity:.6}
+.script-drop-target{outline:2px solid #d3e7bd;outline-offset:-2px}
 @media(max-width:650px), (min-width:651px) and (max-width:900px) and (max-height:500px){
   .script-row{flex:0 0 200px;max-width:80%}
   .script-row .script-item{min-width:0}
