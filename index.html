@@ -7,6 +7,7 @@
   <title>On Cue — Your words, in the moment</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="timer.js"></script>
+  <script defer src="backup.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -16,12 +17,17 @@
       <div class="sidebar-heading"><span>YOUR WORKSPACE</span><span class="private-badge"><span></span> PRIVATE</span></div>
       <div class="library-heading"><div><h2>Scripts</h2><p>Your words, ready when you are.</p></div><button id="new-script" class="icon-button add-button" title="New script" aria-label="New script">＋</button></div>
       <button id="import-file" class="import-button">↑ &nbsp; Import file</button><p class="import-hint">PDF, DOCX, TXT, or MD</p><input id="script-file" type="file" accept=".pdf,.docx,.doc,.txt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" hidden>
+      <button id="export-script" class="import-button">Download current script (.txt)</button>
+      <button id="export-backup" class="import-button">Download library backup (.json)</button>
+      <button id="restore-backup" class="import-button" aria-describedby="backup-hint">Restore library backup</button>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      <p id="backup-hint" class="import-hint">Make your own backups and save them outside browser site data. Restore on another device or origin; each restore adds duplicates. Settings are not included. Files stay on your device and are not encrypted by the app.</p>
       <div id="script-list" class="script-list" aria-label="Saved scripts"></div>
       <div class="sidebar-bottom"><span class="privacy-icon">◇</span><div><strong>Just for you</strong><p>Scripts stay on this device.</p></div></div>
     </aside>
 
     <main class="main">
-      <header class="topbar"><div class="breadcrumb">WORKSPACE <span>/</span> <strong>EDITOR</strong></div><div class="topbar-right"><span id="save-status" class="save-status"><i></i> Saved locally</span><button id="present-top" class="button button-primary">Present <span>↗</span></button></div></header>
+      <header class="topbar"><div class="breadcrumb">WORKSPACE <span>/</span> <strong>EDITOR</strong></div><div class="topbar-right"><span id="save-status" class="save-status" role="status"><i></i> Saved locally</span><button id="present-top" class="button button-primary">Present <span>↗</span></button></div></header>
       <div class="workspace">
         <div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR TELEPROMPTER</div><h1>Find your flow<span>.</span></h1><p>Show up prepared, sound like yourself.</p></div><div class="heading-meta">MADE FOR THE MOMENT <span>✳</span></div></div>
         <div class="workspace-grid">

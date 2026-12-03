@@ -47,13 +47,13 @@ function notify(message) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => $("notice").classList.remove("visible"), 6000);
 }
-function save() {
+function save(candidate = state) {
   if (!storageAvailable) {
     $("save-status").textContent = "Not saved — storage unavailable";
     return false;
   }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate));
     $("save-status").innerHTML = "<i></i> Saved locally";
     return true;
   } catch (error) {
@@ -135,6 +135,76 @@ $("mirror").addEventListener("change", (event) => { state.mirror = event.target.
 $("word-guide").addEventListener("change", (event) => { state.wordGuide = event.target.checked; save(); renderContent(); });
 $("reading-width").addEventListener("input", (event) => { state.readingWidth = Number(event.target.value); save(); renderContent(); });
 $("contrast").addEventListener("change", (event) => { state.contrast = event.target.value; save(); renderContent(); });
+
+function downloadFile(contents, filename, type) {
+  let url;
+  let link;
+  try {
+    const blob = new Blob([contents], { type });
+    if (blob.size > OnCueBackup.MAX_BYTES && type === "application/json;charset=utf-8") {
+      throw new Error("The backup exceeds the 50 MiB restore limit.");
+    }
+    url = URL.createObjectURL(blob);
+    link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    notify("Download started. Save the file somewhere safe outside browser site data.");
+  } catch (error) {
+    console.error("Download failed:", error);
+    notify(`Couldn't start the download. ${error.message || "Check your browser download settings and try again."}`);
+  } finally {
+    if (link) link.remove();
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+}
+function scriptFilename(title) {
+  const name = title.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/g, "").slice(0, 100).replace(/[. ]+$/g, "");
+  return `${!name || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? "script" : name}.txt`;
+}
+$("export-script").addEventListener("click", () => downloadFile(current().body, scriptFilename(current().title), "text/plain;charset=utf-8"));
+$("export-backup").addEventListener("click", () => {
+  try {
+    downloadFile(OnCueBackup.serialize(state.scripts), "on-cue-library-backup.json", "application/json;charset=utf-8");
+  } catch (error) {
+    console.error("Backup creation failed:", error);
+    notify("Couldn't create the backup. Free up memory or export individual scripts and try again.");
+  }
+});
+$("restore-backup").addEventListener("click", () => $("backup-file").click());
+$("backup-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const button = $("restore-backup");
+  button.disabled = true;
+  try {
+    if (!file.size) throw new Error("The backup file is empty. Choose a valid On Cue backup.");
+    if (file.size > OnCueBackup.MAX_BYTES) throw new Error("The backup exceeds the 50 MiB limit. Choose a smaller backup.");
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    } catch (error) {
+      console.error("Backup file read failed:", error);
+      throw new Error("Couldn't read the file as UTF-8. Choose a readable On Cue backup and try again.");
+    }
+    const scripts = OnCueBackup.parse(text);
+    const restored = OnCueBackup.restore(state, scripts, () => crypto.randomUUID(), save);
+    if (!restored) {
+      notify("Backup not restored: couldn't save locally. Check browser storage or available space and try again.");
+      return;
+    }
+    state = restored;
+    render();
+    notify(`Restored ${scripts.length} ${scripts.length === 1 ? "script" : "scripts"} as additions. Repeated restores add duplicates.`);
+  } catch (error) {
+    console.error("Backup restore failed:", error);
+    notify(`Backup not restored. ${error.message || "Couldn't read the file; choose a valid UTF-8 backup and try again."}`);
+  } finally {
+    event.target.value = "";
+    button.disabled = false;
+  }
+});
 
 $("import-file").addEventListener("click", () => $("script-file").click());
 function loadMammoth() {

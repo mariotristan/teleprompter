@@ -52,3 +52,9 @@ For a device check, open the app in Safari on iOS and in Chrome on Android. On e
 **Import file** reads PDFs, Word `.docx` files, UTF-8 `.txt` files, and Markdown (`.md` or `.markdown`) on your device into a new editable, locally saved script. Markdown is imported as plain text, including its formatting characters. Older Word `.doc` files must first be saved as `.docx`.
 
 Password-protected PDFs and Word documents must first be unlocked. Scanned or image-only PDFs require OCR before import; this app does not perform OCR. PDF and Word layouts may affect extracted text order and line breaks; formatting and images are not imported.
+
+## Export and restore
+
+Choose **Download current script (.txt)** for the selected script's UTF-8 text, or **Download library backup (.json)** for a versioned backup of every script's title and body. Settings, selection, and script IDs are not included. Downloads are not encrypted by the app. Make backups yourself and save them somewhere safe outside browser site data; they are not automatic.
+
+To move a library to another device or origin, copy the backup there, open On Cue, and choose **Restore library backup**. Restoration adds scripts with new IDs without replacing existing scripts or changing the selection. Restoring the same backup again adds duplicates. Invalid, unreadable, unsupported, or oversized files (over 50 MiB) are rejected without changing the library. If browser storage is unavailable or full, free space or enable storage and try again; a restore is not applied unless it can be saved. Both export and restore process files on the device and do not upload script content.
