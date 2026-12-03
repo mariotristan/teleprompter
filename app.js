@@ -32,6 +32,7 @@ state.mirror = Boolean(state.mirror);
 state.wordGuide = Boolean(state.wordGuide);
 state.readingWidth = typeof state.readingWidth === "number" && Number.isFinite(state.readingWidth) && state.readingWidth >= 400 && state.readingWidth <= 1400 && state.readingWidth % 50 === 0 ? state.readingWidth : 1000;
 state.contrast = state.contrast === "high" ? "high" : "standard";
+state.theme = OnCueTheme.normalize(state.theme);
 const reservedClickerCodes = new Set(["Space", "ArrowUp", "ArrowDown", "KeyR", "Escape", "Tab", "Enter", "NumpadEnter"]);
 function validClickerCode(code) {
   return typeof code === "string" && /^(?:ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Backspace|Delete|Insert|Key[A-Z]|Digit[0-9]|Numpad[0-9]|F(?:[1-9]|1[0-2]))$/.test(code) && !reservedClickerCodes.has(code);
@@ -102,6 +103,7 @@ function renderContent() {
   $("reading-width").value = state.readingWidth;
   $("width-value").textContent = `${state.readingWidth} px`;
   $("contrast").value = state.contrast;
+  $("theme").value = state.theme;
   $("preview-text").style.maxWidth = `${state.readingWidth / 10}%`;
   $("preview-text").parentElement.dataset.contrast = state.contrast;
 }
@@ -135,6 +137,7 @@ $("mirror").addEventListener("change", (event) => { state.mirror = event.target.
 $("word-guide").addEventListener("change", (event) => { state.wordGuide = event.target.checked; save(); renderContent(); });
 $("reading-width").addEventListener("input", (event) => { state.readingWidth = Number(event.target.value); save(); renderContent(); });
 $("contrast").addEventListener("change", (event) => { state.contrast = event.target.value; save(); renderContent(); });
+$("theme").addEventListener("change", (event) => { state.theme = OnCueTheme.normalize(event.target.value); OnCueTheme.apply(state.theme); save(); });
 
 function downloadFile(contents, filename, type) {
   let url;

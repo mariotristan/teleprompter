@@ -14,6 +14,7 @@ function load(settings) {
   const context = vm.createContext({
     localStorage: { getItem: () => JSON.stringify(stored) },
     crypto: { randomUUID: () => "new" },
+    OnCueTheme: { normalize: value => ["light", "dark", "system"].includes(value) ? value : "light" },
     console
   });
   return vm.runInContext(`${initialization}\nstate`, context);

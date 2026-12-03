@@ -3,7 +3,7 @@ const path = require("node:path");
 
 const output = path.join(__dirname, "dist");
 fs.mkdirSync(path.join(output, "vendor"), { recursive: true });
-for (const file of ["index.html", "styles.css", "timer.js", "backup.js", "app.js"]) {
+for (const file of ["index.html", "styles.css", "theme.js", "timer.js", "backup.js", "app.js"]) {
   fs.copyFileSync(path.join(__dirname, file), path.join(output, file));
 }
 for (const file of ["pdf.mjs", "pdf.worker.mjs"]) {
