@@ -339,7 +339,7 @@ async function extractPdf(file) {
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
-      pages.push(content.items.map(item => (item.str || "") + (item.hasEOL ? "\n" : " ")).join("").trim());
+      pages.push(content.items.map(item => (item.str || "") + (item.hasEOL ? "\n" : "")).join("").trim());
       page.cleanup();
     }
     return pages.join("\n\n").trim();
